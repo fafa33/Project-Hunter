@@ -132,3 +132,21 @@ def test_regression_target_can_resolve_from_explicit_reviewed_head_root(tmp_path
     target.write_text("def test_new_regression():\n    pass\n", encoding="utf-8")
     authority = CanonicalIntegrationAuthority(regression_root=root)
     authority._validate_regression_target("tests/test_new_regression.py::test_new_regression")
+
+
+def test_scoped_direct_canonical_integration_cannot_bypass_signed_view():
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+
+    from hunter.evidence_intelligence.canonical_knowledge_integration import (
+        CanonicalIntegrationAuthority,
+        CanonicalIntegrationError,
+    )
+    from hunter.evidence_intelligence.controlled_learning_integration import _proposal_from_dict
+    from hunter.evidence_intelligence.incremental_knowledge_learning import build_learning_ledger
+
+    raw = scoped_dff099_observation()
+    registry = Path("docs/DEFECT_REGISTRY.json")
+    ledger = build_learning_ledger(861, raw["reviewed_head_sha"], raw["reviewed_base_sha"], [raw], registry)
+    proposal = _proposal_from_dict(ledger["items"][0]["proposal"])
+    with pytest.raises(CanonicalIntegrationError, match="signed receipt"):
+        CanonicalIntegrationAuthority().integrate(proposal, registry.read_bytes())

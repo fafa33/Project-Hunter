@@ -38,6 +38,7 @@ this ingress is given.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from hunter.evidence_intelligence.pre_model import EvidenceCapabilityConstraint
 from hunter.evidence_intelligence.smart_prompt_machine import (
@@ -48,6 +49,7 @@ from hunter.evidence_intelligence.smart_prompt_routing import (
     ENGINEERING_REVIEW_FIX_MAX_PROMPT_BYTES,
     ENGINEERING_REVIEW_FIX_PROFILE,
     ENGINEERING_REVIEW_FIX_ROUTE,
+    AdaptivePromptDelivery,
     PromptRouteConflict,
     PromptTaskAuthorityError,
     PromptTaskCompilationResult,
@@ -56,6 +58,7 @@ from hunter.evidence_intelligence.smart_prompt_routing import (
     PromptTaskRouteRegistry,
     PromptTaskUnreadyError,
     SmartPromptMachine,
+    validate_adaptive_manifest,
 )
 from hunter.task_scope import TaskScopeContract
 
@@ -223,6 +226,38 @@ class GovernedEngineeringTaskIngress:
         if envelope.profile_identity != profile.profile_identity:
             raise PromptTaskAuthorityError("compiled envelope profile does not match the governed route profile")
         return compiled
+
+    def compile_delivery(
+        self,
+        request: PromptTaskRequest,
+        *,
+        implementation_scope: TaskScopeContract,
+        execution_contract: dict[str, Any] | None = None,
+        require_adaptive: bool = False,
+    ) -> PromptTaskCompilationResult | AdaptivePromptDelivery:
+        """Use the same ingress; without a runtime fact require a signed staged plan."""
+        explicit_units = execution_contract is not None and (
+            "editable_paths" in execution_contract
+            or any(row["paths"] for row in execution_contract.get("sections", []))
+        )
+        try:
+            if not explicit_units and not require_adaptive:
+                return self.compile(request, implementation_scope=implementation_scope)
+        except PromptTaskOversizeError:
+            if execution_contract is None:
+                raise
+        except PromptTaskUnreadyError as error:
+            if error.outcome != "INSUFFICIENT_BUDGET" or error.prompt_artifact_id is not None:
+                raise
+        # A raw caller task is never silently partitioned. The explicit
+        # owner-authenticated source contract is the sole allowed projection.
+        delivery = self._machine.compile_adaptive(
+            request, implementation_scope=implementation_scope, execution_contract=execution_contract
+        )
+        validate_adaptive_manifest(delivery.manifest, implementation_scope)
+        if len(delivery.units) != len(delivery.manifest["units"]):
+            raise PromptTaskAuthorityError("adaptive artifact inventory mismatch")
+        return delivery
 
 
 __all__ = [

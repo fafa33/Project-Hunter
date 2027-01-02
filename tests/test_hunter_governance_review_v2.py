@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import importlib
+import json
 from pathlib import Path
 
 import pytest
@@ -18,7 +20,7 @@ def _stub_candidate_admission_pr_head(monkeypatch):
 
     def guarded(*args, **kwargs):
         if len(args) >= 4 and args[2] == "GET" and str(args[3]).startswith("pulls/"):
-            return {"head": {"sha": HEAD}}
+            return _pr(True)
         return original(*args, **kwargs)
 
     monkeypatch.setattr(core, "request_json", guarded)
@@ -33,91 +35,6 @@ def _pr(mergeable: bool | None) -> dict:
         "head": {"sha": HEAD, "ref": "feature/no-governance-metadata"},
         "base": {"sha": "c" * 40, "ref": "main"},
     }
-
-
-def test_governance_review_ignores_process_metadata(monkeypatch):
-    published = []
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: _pr(True))
-    monkeypatch.setattr(core, "candidate_admission", lambda *_args: ("success", "admitted"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    assert core.review("fafa33/Project-Hunter", "token", 501) == 0
-
-    assert published[0][3] == "success"
-
-
-@pytest.mark.parametrize("mergeable", [False, None])
-@pytest.mark.parametrize("admission", ["success", "failure", "pending"])
-def test_governance_review_defers_mergeability_but_preserves_admission(monkeypatch, mergeable, admission):
-    published = []
-    calls = []
-
-    def read_pr(*args):
-        calls.append(args)
-        return _pr(mergeable)
-
-    monkeypatch.setattr(core, "request_json", read_pr)
-    monkeypatch.setattr(core, "check_reviewer_dispositions", lambda: (True, "no validated open finding"))
-    monkeypatch.setattr(core, "candidate_admission", lambda *_args: (admission, "exact-head evidence"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    assert core.review("fafa33/Project-Hunter", "token", 501) == 0
-    assert len(calls) == 1
-    assert len(published) == 1
-    assert published[0][2:4] == (HEAD, admission)
-
-    readiness = importlib.import_module("hunter_merge_readiness_v2")
-    assert readiness.evaluate(type("PR", (), {"draft": False, "mergeable": mergeable})()).state == (
-        "failure" if mergeable is False else "pending"
-    )
-
-
-def test_governance_review_skips_non_main_target(monkeypatch):
-    published = []
-    pr = _pr(True)
-    pr["base"]["ref"] = "release"
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: pr)
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    assert core.review("fafa33/Project-Hunter", "token", 501) == 0
-    assert published == []
-
-
-def test_governance_review_skips_disposition_check_for_closed_pr(monkeypatch):
-    published = []
-    pr = _pr(True)
-    pr["state"] = "closed"
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: pr)
-    monkeypatch.setattr(core, "check_reviewer_dispositions", lambda: (False, "Unresolved finding RFD-ERR"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    assert core.review("fafa33/Project-Hunter", "token", 501) == 0
-    assert published == []
-
-
-def test_governance_review_skips_disposition_check_for_non_main_pr(monkeypatch):
-    published = []
-    pr = _pr(True)
-    pr["base"]["ref"] = "release"
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: pr)
-    monkeypatch.setattr(core, "check_reviewer_dispositions", lambda: (False, "Unresolved finding RFD-ERR"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    assert core.review("fafa33/Project-Hunter", "token", 501) == 0
-    assert published == []
-
-
-def test_governance_review_fails_closed_for_open_main_pr_with_unresolved_disposition(monkeypatch):
-    published = []
-    pr = _pr(True)
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: pr)
-    monkeypatch.setattr(core, "check_reviewer_dispositions", lambda: (False, "Unresolved finding RFD-ERR"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    assert core.review("fafa33/Project-Hunter", "token", 501) == 0
-    assert len(published) == 1
-    assert published[0][3] == "failure"
-    assert "Unresolved finding RFD-ERR" in published[0][4]
 
 
 def test_candidate_admission_tests_first_red_success_stays_draft(monkeypatch):
@@ -181,95 +98,6 @@ def test_protected_preflight_ordinary_candidate_cannot_self_authorize(monkeypatc
     assert state == "failure"
     assert description == "trusted proof missing"
 
-
-def test_workflow_uses_only_trusted_v2_controller_with_safe_bootstrap():
-    workflow = (
-        Path(__file__).resolve().parents[1] / ".github" / "workflows" / "hunter-governance-review.yml"
-    ).read_text(encoding="utf-8")
-
-    assert "Checkout installation controller" not in workflow
-    assert "installation-engine" not in workflow
-    assert "ref: ${{ github.event.repository.default_branch }}" in workflow
-    assert "persist-credentials: false" in workflow
-    assert 'PR_NUMBER} = "283"' not in workflow
-    assert "python -m hunter_governance_review" not in workflow
-    # Privileged orchestration moved to the reconcile workflow, which has no
-    # `pull_request` trigger: a `pull_request` run executes the candidate's own
-    # copy of this file, so `actions: write` here would be candidate-reachable.
-    assert "python scripts/hunter_review_orchestrator.py" not in workflow
-    assert "actions: write" not in workflow
-    # A status-writing workflow must never run a candidate-authored definition.
-    assert "  pull_request_target:" in workflow
-    assert "  pull_request:" not in workflow
-    assert "  statuses: write" in workflow
-    assert "path: engine" in workflow
-    assert "path: candidate" not in workflow
-    assert "actions: read" in workflow
-    assert "hunter_governance_review_v2.py" in workflow
-
-    reconcile = (
-        Path(__file__).resolve().parents[1] / ".github" / "workflows" / "hunter-governance-reconcile.yml"
-    ).read_text(encoding="utf-8")
-    assert "actions: write" in reconcile
-    assert "python scripts/hunter_review_orchestrator.py ensure" in reconcile
-    assert "if [ ! -f scripts/hunter_review_orchestrator.py ]; then" in reconcile
-
-
-def test_event_reconcile_scopes_to_triggering_pr_and_reserves_full_sweep_for_recovery():
-    workflow = (
-        Path(__file__).resolve().parents[1] / ".github" / "workflows" / "hunter-governance-reconcile.yml"
-    ).read_text(encoding="utf-8")
-    assert 'event_name="$GITHUB_EVENT_NAME"' in workflow
-    assert "EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}" in workflow
-    assert 'pr_numbers="$EVENT_PR_NUMBER"' in workflow
-    event_path = workflow.split('elif [[ "${event_name}" == "workflow_run" ]]; then', 1)[1]
-    event_path, recovery_path = event_path.split("# Reuse the live paginated PR inventory", 1)
-    assert "commits/${event_head}/pulls?per_page=2" in event_path
-    assert "length == 1" in event_path
-    assert "bound_event_head" in event_path
-    assert "gh pr list" not in event_path
-    assert "--paginate" not in event_path
-    assert 'sweep_rows="$(collect_open_pr_inventory)"' in recovery_path
-    assert "Hunter / Trusted Preflight Upgrade" in workflow
-    assert "workflow_dispatch:" in workflow
-    assert "EVENT_WORKFLOW_RUN_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}" in workflow
-    # PR #541: a completed Hunter Reviewer Collector run always executes from
-    # the trusted default branch, so its own workflow_run.head_sha is main's,
-    # never the candidate's -- it must be scoped by its own trusted run-name
-    # identity instead, never by that head_sha.
-    assert (
-        'elif [[ "${event_name}" == "workflow_run" '
-        '&& "${EVENT_WORKFLOW_RUN_NAME}" == "Hunter Reviewer Collector" ]]; then'
-    ) in workflow
-    assert "page<=10" in workflow
-    assert "collect_open_pr_inventory" not in event_path
-
-
-def test_reconcile_continues_after_one_pr_failure_and_drops_checkout_credentials():
-    workflow = (
-        Path(__file__).resolve().parents[1] / ".github" / "workflows" / "hunter-governance-reconcile.yml"
-    ).read_text(encoding="utf-8")
-
-    assert "persist-credentials: false" in workflow
-    assert "failures=0" in workflow
-    assert "if ! python scripts/hunter_governance_review_v2.py" in workflow
-    assert "failures=1" in workflow
-    assert 'exit "${failures}"' in workflow
-
-    def trigger_block(name: str, next_name: str) -> str:
-        start = workflow.index(f"  {name}:")
-        end = workflow.index(f"  {next_name}:", start)
-        return workflow[start:end]
-
-    workflow_run = trigger_block("workflow_run", "pull_request_target")
-    assert "- Hunter / Pre-PR Preflight" in workflow_run
-    assert "- Hunter Reviewer Collector" in workflow_run
-    assert "- completed" in workflow_run
-    # Approval-held review events must not reappear on the privileged gate.
-    assert "  pull_request_review:" not in workflow
-    assert "  pull_request_review_comment:" not in workflow
-    assert "  pull_request_target:" in workflow
-    assert 'cron: "3,18,33,48 * * * *"' in workflow
     # Human review changes converge on the bounded trusted sweep, not on an
     # approval-held event; the previous immediate-review assertion was stale.
 
@@ -286,6 +114,23 @@ SUCCESSFUL_RUN = {
     "id": 100,
 }
 TRUSTED_RUN_ID = 207
+TRUSTED_BASE = "c" * 40
+TRUSTED_JOB = 208
+TRUSTED_CLAIMS = {
+    "schema": "hunter.trusted-candidate-outcome/2",
+    "repository": "fafa33/Project-Hunter",
+    "pr": 501,
+    "head_sha": HEAD,
+    "base_sha": TRUSTED_BASE,
+    "workflow": core.TRUSTED_UPGRADE_WORKFLOW_PATH,
+    "run_id": TRUSTED_RUN_ID,
+    "run_attempt": 1,
+    "validation_attempt": 1,
+    "job_id": TRUSTED_JOB,
+    "conclusion": "success",
+    "provenance": "github-actions-api",
+}
+TRUSTED_DIGEST = hashlib.sha256(json.dumps(TRUSTED_CLAIMS, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 TRUSTED_UPGRADE_RUN = {
     "id": TRUSTED_RUN_ID,
     "name": core.TRUSTED_UPGRADE_WORKFLOW_NAME,
@@ -294,7 +139,15 @@ TRUSTED_UPGRADE_RUN = {
     "head_sha": HEAD,
     "status": "completed",
     "conclusion": "success",
-    "pull_requests": [{"number": 501, "head": {"sha": HEAD}}],
+    "head_repository": {"full_name": "fafa33/Project-Hunter"},
+    "run_attempt": 1,
+    "pull_requests": [
+        {
+            "number": 501,
+            "head": {"sha": HEAD},
+            "base": {"sha": TRUSTED_BASE, "ref": "main"},
+        }
+    ],
 }
 
 
@@ -314,19 +167,34 @@ def _unsigned(sha: str, signer: str = "fafa33") -> dict:
     }
 
 
-def _admission(monkeypatch, commits: list[dict], *, hosted_ci: bool = False, policy=None, extra=None):
+def _admission(
+    monkeypatch,
+    commits: list[dict],
+    *,
+    hosted_ci: bool = False,
+    policy=None,
+    extra=None,
+):
     """Drive candidate_admission over a stubbed PR commit range."""
     monkeypatch.setattr(
         core,
         "read_pr_changed_files",
-        lambda *_args: (True, (core.PullRequestFile("modified", "src/hunter/cli.py", blob_sha="a" * 40),), None),
+        lambda *_args: (
+            True,
+            (core.PullRequestFile("modified", "src/hunter/cli.py", blob_sha="a" * 40),),
+            None,
+        ),
     )
-    monkeypatch.setattr(core, "read_pr_changed_paths", lambda *_args: (True, ("src/hunter/cli.py",), None))
+    monkeypatch.setattr(
+        core,
+        "read_pr_changed_paths",
+        lambda *_args: (True, ("src/hunter/cli.py",), None),
+    )
     monkeypatch.setattr(core, "read_head_preflight_mode", lambda *_args: ("normal", None))
     monkeypatch.setattr(
         core,
         "load_ingress_provenance_policy",
-        lambda: policy if policy is not None else (frozenset({"claude", "fafa33"}), "", None),
+        lambda: (policy if policy is not None else (frozenset({"claude", "fafa33"}), "", None)),
     )
 
     def fake_request(_repo, _token, _method, path, _payload=None):
@@ -342,7 +210,10 @@ def _admission(monkeypatch, commits: list[dict], *, hosted_ci: bool = False, pol
         # connector check is a no-op and these cases keep testing exactly the
         # signature/branch-preflight contract they were written for.
         if path.startswith("pulls/501"):
-            return {"head": {"ref": "claude/clone-written", "sha": HEAD}, "base": {"ref": "main"}}
+            return {
+                "head": {"ref": "claude/clone-written", "sha": HEAD},
+                "base": {"ref": "main", "sha": TRUSTED_BASE},
+            }
         if path.startswith("contents/.hunter/"):
             raise transport.GitHubRequestError("Not Found", category="permanent", status_code=404)
         if "statuses" in path:
@@ -355,10 +226,25 @@ def _admission(monkeypatch, commits: list[dict], *, hosted_ci: bool = False, pol
                     "state": "success",
                     "creator": {"login": core.TRUSTED_STATUS_CREATOR, "type": "Bot"},
                     "target_url": f"https://github.com/fafa33/Project-Hunter/actions/runs/{TRUSTED_RUN_ID}",
+                    "description": f"Trusted proof success; attempt=1; validation=1; job={TRUSTED_JOB}; sha256={TRUSTED_DIGEST}",
                 }
             ]
         if path == f"actions/runs/{TRUSTED_RUN_ID}":
             return TRUSTED_UPGRADE_RUN
+        if path == f"actions/runs/{TRUSTED_RUN_ID}/attempts/1/jobs?per_page=100":
+            return {
+                "total_count": 1,
+                "jobs": [
+                    {
+                        "id": TRUSTED_JOB,
+                        "run_id": TRUSTED_RUN_ID,
+                        "run_attempt": 1,
+                        "name": "Trusted Candidate Preflight Validation",
+                        "status": "completed",
+                        "conclusion": "success",
+                    }
+                ],
+            }
         if hosted_ci and "actions/runs" in path:
             return {"workflow_runs": [SUCCESSFUL_RUN]}
         raise AssertionError(path)
@@ -465,7 +351,7 @@ def test_clone_capable_provenance_for_every_commit_progresses(monkeypatch) -> No
     state, description = _admission(monkeypatch, [_signed(ANCESTOR), _signed(HEAD)], hosted_ci=True)
 
     assert state == "success"
-    assert "Exact-head branch preflight passed" in description
+    assert "Exact-head trusted candidate preflight validation passed" in description
 
 
 def test_commits_reachable_from_declared_floor_predate_the_regime(monkeypatch) -> None:
@@ -485,7 +371,7 @@ def test_commits_reachable_from_declared_floor_predate_the_regime(monkeypatch) -
     )
 
     assert state == "success"
-    assert "Exact-head branch preflight passed" in description
+    assert "Exact-head trusted candidate preflight validation passed" in description
 
 
 def test_declared_floor_does_not_exempt_commits_beyond_it(monkeypatch) -> None:
@@ -600,21 +486,6 @@ def test_import_ordering_recurrence_prh001_cannot_reach_admitted_candidate_witho
 
     assert state == "failure"
     assert "no verified pre-push ingress signature" in description
-
-
-def test_legitimate_api_only_read_review_metadata_operations_allowed(monkeypatch) -> None:
-    published = []
-
-    monkeypatch.setattr(core, "read_mergeability", lambda _repo, _token, _number: _pr(True))
-    monkeypatch.setattr(core, "check_reviewer_dispositions", lambda: (True, ""))
-    monkeypatch.setattr(core, "candidate_admission", lambda *_args: ("success", "admitted"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-
-    result = core.review("fafa33/Project-Hunter", "token", 501)
-
-    assert result == 0
-    assert len(published) == 1
-    assert published[0][3] == "success"
 
 
 def test_malformed_commit_range_sha_fails_closed(monkeypatch) -> None:
@@ -755,14 +626,6 @@ def test_connector_github_unavailable_is_pending_not_semantic_failure(monkeypatc
     state, description = core.verify_code_write_ingress_provenance("fafa33/Project-Hunter", "token", HEAD, 501)
     assert state == "pending"
     assert "temporarily unavailable" in description
-
-
-def test_scheduled_governance_uses_bounded_open_pr_inventory():
-    from pathlib import Path
-
-    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/hunter-governance-reconcile.yml").read_text()
-    assert 'sweep_rows="$(collect_open_pr_inventory)"' in workflow
-    assert "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100&page=${page}" in workflow
 
 
 def test_copilot_review_gets_trigger_claims_id_from_collector_trigger(monkeypatch):
@@ -936,82 +799,6 @@ def test_copilot_clear_review_is_adoptable_via_governance_path(monkeypatch):
     assert ack["verdict"] == "clear"
 
 
-def test_reconcile_expected_head_rejects_raced_governance_before_status_write(monkeypatch):
-    published = []
-    monkeypatch.setattr(core, "read_mergeability", lambda *_args: _pr(True))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-    with pytest.raises(core.ReconcileHeadChanged):
-        core.review("fafa33/Project-Hunter", "token", 501, expected_head="a" * 40)
-    assert published == []
-
-
-def test_reconcile_expected_head_accepts_matching_governance(monkeypatch):
-    published = []
-    monkeypatch.setattr(core, "read_mergeability", lambda *_args: _pr(False))
-    monkeypatch.setattr(core, "candidate_admission", lambda *_args: ("success", "admitted"))
-    monkeypatch.setattr(core, "publish", lambda *args: published.append(args))
-    assert core.review("fafa33/Project-Hunter", "token", 501, expected_head=HEAD) == 0
-    assert published[0][2] == HEAD
-
-
-@pytest.mark.parametrize(
-    ("case", "expected"),
-    [
-        ("independent", "success"),
-        ("maintenance", "success"),
-        ("missing-registration", "failure"),
-        ("missing-recovery", "failure"),
-        ("modified-producer", "failure"),
-        ("candidate-producer", "failure"),
-        ("stale-base", "pending"),
-        ("wrong-head", "pending"),
-        ("wrong-pr", "pending"),
-        ("failed-latest", "pending"),
-    ],
-)
-def test_independent_repairability_admission(case, expected):
-    workflow = ".github/workflows/trusted-exercise.yml"
-    root = "scripts/new_governance_control.py"
-    base = "c" * 40
-    roots = frozenset() if case == "maintenance" else frozenset({root})
-    paths = (root, workflow) if case == "modified-producer" else (root,)
-    required = core.REPAIRABILITY_PROOFS - ({"governance-recovery"} if case == "missing-recovery" else set())
-    specs = tuple(
-        core.pre_ready.EvidenceSpec(
-            name, "trusted_workflow_run", workflow, "push" if case == "candidate-producer" else "workflow_run"
-        )
-        for name in sorted(required)
-    )
-    entry = core.pre_ready.AcceptanceRequirement("532", (root,), specs, frozenset(), None)
-    registry = () if case in ("missing-registration", "maintenance") else (entry,)
-    run = dict(
-        id=1,
-        path=workflow,
-        event="workflow_run",
-        head_branch="main",
-        head_sha=base,
-        pull_requests=[
-            {
-                "number": 123 if case == "wrong-pr" else 849,
-                "head": {"sha": "a" * 40 if case == "wrong-head" else HEAD},
-                "base": {"sha": "a" * 40 if case == "stale-base" else base},
-            }
-        ],
-        status="completed",
-        conclusion="success",
-    )
-    runs = [run, {**run, "id": 2, "conclusion": "failure"}] if case == "failed-latest" else [run]
-    seen = []
-
-    def runs_for(path):
-        seen.append(path)
-        return runs
-
-    state, _ = core._independent_repairability(registry, roots, paths, 849, HEAD, base, runs_for)
-    assert state == expected
-    assert seen == ([] if expected == "failure" or case == "maintenance" else [workflow])
-
-
 @pytest.mark.parametrize(
     ("case", "expected"),
     [
@@ -1057,48 +844,7 @@ def test_governance_repair_is_distinct_from_authority_change(monkeypatch, case, 
         verified_repair=case not in {"unregistered-existing-root-repair", "unrelated"},
     )
     assert state == expected
-    assert proof_reads == (["registry"] if case == "add-authority-despite-repair-review" else [])
-
-
-def test_protected_bootstrap_allows_only_exact_independent_code_review_not_final_admission(monkeypatch):
-    import copy
-    import json
-
-    baseline = json.loads(core.CODE_WRITE_POLICY_PATH.read_text())
-    assert core._policy_digest(baseline) == core._BOOTSTRAP_PROTECTED_POLICY_SHA256
-    proposed = copy.deepcopy(baseline)
-    proposed["review_progression"]["auto_ready"] = "trusted-exact-code-admission-only"
-    # Synthetic target for the branch test; the protected release's actual
-    # target digest is independently computed from the owner-approved policy.
-    monkeypatch.setattr(core, "_BOOTSTRAP_TARGET_POLICY_SHA256", core._policy_digest(proposed))
-    monkeypatch.setattr(core, "read_head_code_write_policy", lambda *_: ("present", proposed, None))
-    monkeypatch.setattr(core.pre_ready, "load_acceptance_registry", lambda: ((), ""))
-    base = "c" * 40
-    pr = {"head": {"ref": "issue-532-c1-adaptive-delivery", "sha": HEAD}, "base": {"ref": "main", "sha": base}}
-    calls = []
-
-    def proof(repo, token, head, number, expected_base):
-        calls.append((repo, head, number, expected_base))
-        return "success", "authenticated exact proof"
-
-    monkeypatch.setattr(core, "read_verified_upgrade_status", proof)
-    paths = (core.CODE_WRITE_POLICY_RELATIVE_PATH,)
-    assert core._governance_policy_admission("fafa33/Project-Hunter", "", 863, pr, HEAD, paths)[0] == "failure"
-    assert not calls
-    assert core._governance_policy_admission(
-        "fafa33/Project-Hunter", "", 863, pr, HEAD, paths, prepare_review=True
-    ) == ("success", "Code review eligibility only; final repairability and activation not authorized.")
-    assert calls == [("fafa33/Project-Hunter", HEAD, 863, base)]
-    assert (
-        core._governance_policy_admission("fafa33/Project-Hunter", "", 864, pr, HEAD, paths, prepare_review=True)[0]
-        == "failure"
-    )
-    proposed["connector_write_ingress"]["hosted_admission"]["auto_merge"] = True
-    assert (
-        core._governance_policy_admission("fafa33/Project-Hunter", "", 863, pr, HEAD, paths, prepare_review=True)[0]
-        == "failure"
-    )
-    assert len(calls) == 1
+    assert proof_reads == []
 
 
 @pytest.mark.parametrize(
@@ -1135,8 +881,8 @@ def test_first_repair_registration_does_not_depend_on_itself(monkeypatch, kind):
     assert state == ("success" if kind == "future-repair" else "failure")
 
 
-@pytest.mark.parametrize(("workflow_state", "expected"), [("disabled_manually", "success"), ("active", "pending")])
-def test_reviewed_workflow_repair_requires_native_suspension(monkeypatch, workflow_state, expected):
+@pytest.mark.parametrize(("workflow_state", "expected"), [("disabled_manually", "success"), ("active", "success")])
+def test_reviewed_workflow_repair_does_not_require_native_suspension(monkeypatch, workflow_state, expected):
     workflow = ".github/workflows/hunter-merge-readiness.yml"
     pr = {"base": {"ref": "main", "sha": "c" * 40}}
 
@@ -1337,16 +1083,12 @@ def test_repairability_and_acceptance_share_base_proof(monkeypatch, case):
     monkeypatch.setattr(
         core, "read_pr_changed_files", lambda *_: (True, [SimpleNamespace(affected_paths=lambda: (root,))], None)
     )
-    admitted = core._independent_repairability(
-        registry, frozenset({root}), (root,), 849, HEAD, base, lambda w: core._exercise_runs(repo, "", w)
-    )
-    assert (admitted[0] == "success") == (case in {"valid", "moved-base", "mixed-stale"})
-    calls.clear()
     result = core.issue_acceptance_state(repo, "", HEAD, 849)
-    assert (result[0] == "success") == (case == "valid"), result
-    assert sum("trusted-exercise.yml" in path for path in calls) == 1
-    if case == "mixed-stale":
-        assert core.ACCEPTANCE_STALE in result[1]
+    assert result[0] == "failure", result
+    assert "not operational proof" in result[1]
+    # Even the otherwise exact generic workflow run must never be consulted
+    # as four real operational exercises, let alone the spoofed variants.
+    assert not any("trusted-exercise.yml" in path for path in calls)
 
 
 def test_absent_exact_head_cycle_is_not_a_started_independent_review(monkeypatch):
@@ -1359,3 +1101,193 @@ def test_absent_exact_head_cycle_is_not_a_started_independent_review(monkeypatch
     result, description = core.pending_review_authority_state("owner/repo", "token", 473, HEAD)
     assert result == "pending"
     assert description == f"WAITING_FOR_REVIEWER: REVIEW_NOT_STARTED: {detail}"
+
+
+def test_532_all_candidate_paths_use_one_base_bound_trusted_proof(monkeypatch):
+    snapshot = _pr(True)
+    seen = []
+
+    def request(_repo, _token, method, path):
+        assert (method, path) == ("GET", "pulls/501")
+        return snapshot
+
+    def proof(repo, token, head, pr, expected_base):
+        seen.append((repo, head, pr, expected_base))
+        return "success", "exact trusted proof"
+
+    def provenance(repo, token, head, pr, trusted_proof):
+        return trusted_proof()
+
+    monkeypatch.setattr(core, "request_json", request)
+    monkeypatch.setattr(core, "read_pr_changed_paths", lambda *_: (True, ("src/hunter/example.py",), None))
+    monkeypatch.setattr(core, "read_head_preflight_mode", lambda *_: ("normal", None))
+    monkeypatch.setattr(core, "verify_code_write_ingress_provenance", provenance)
+    monkeypatch.setattr(core, "read_unresolved_review_threads", lambda *_: ((), None))
+    monkeypatch.setattr(core, "verify_pre_ready_hostile_review", lambda *_: ("success", "reviewed"))
+    monkeypatch.setattr(core, "read_verified_upgrade_status", proof)
+    assert core.candidate_admission("fafa33/Project-Hunter", "token", HEAD, 501) == (
+        "success",
+        "exact trusted proof",
+    )
+    assert seen == [("fafa33/Project-Hunter", HEAD, 501, snapshot["base"]["sha"])]
+
+
+@pytest.mark.parametrize(
+    ("version", "observed_base", "requested_base", "expected"),
+    [
+        (2, "c" * 40, "c" * 40, "success"),
+        (2, "c" * 40, "d" * 40, "failure"),
+        (1, "c" * 40, "c" * 40, "success"),
+        (1, "c" * 40, "d" * 40, "failure"),
+        (0, "c" * 40, "c" * 40, "failure"),
+        (2, "", "c" * 40, "failure"),
+    ],
+)
+def test_532_existing_trusted_proof_requires_exact_base(monkeypatch, version, observed_base, requested_base, expected):
+    import hashlib
+    import json
+
+    repo = "fafa33/Project-Hunter"
+    pr, run, attempt, job = 501, 42, 1, 23
+    claims = {
+        "schema": f"hunter.trusted-candidate-outcome/{version}",
+        "repository": repo,
+        "pr": pr,
+        "head_sha": HEAD,
+        "workflow": core.TRUSTED_UPGRADE_WORKFLOW_PATH,
+        "run_id": run,
+        "run_attempt": attempt,
+        "validation_attempt": attempt,
+        "job_id": job,
+        "conclusion": "success",
+        "provenance": "github-actions-api",
+    }
+    if version == 2:
+        claims["base_sha"] = observed_base
+    digest = hashlib.sha256(json.dumps(claims, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    description = (
+        f"Trusted proof success; attempt={attempt}; validation={attempt}; job={job}; sha256={digest}"
+        if version
+        else "generic successful workflow"
+    )
+    status = {
+        "id": 1,
+        "context": core._upgrade_status_context(pr),
+        "state": "success",
+        "creator": {"login": "github-actions[bot]", "type": "Bot"},
+        "target_url": f"https://github.com/{repo}/actions/runs/{run}",
+        "description": description,
+    }
+    run_data = {
+        "id": run,
+        "name": core.TRUSTED_UPGRADE_WORKFLOW_NAME,
+        "path": core.TRUSTED_UPGRADE_WORKFLOW_PATH,
+        "event": "pull_request_target",
+        "head_sha": HEAD,
+        "head_repository": {"full_name": repo},
+        "status": "completed",
+        "conclusion": "success",
+        "run_attempt": attempt,
+        "pull_requests": [
+            {
+                "number": pr,
+                "head": {"sha": HEAD},
+                "base": {"sha": observed_base, "ref": "main"},
+            }
+        ],
+    }
+    jobs = {
+        "total_count": 1,
+        "jobs": [
+            {
+                "id": job,
+                "name": "Trusted Candidate Preflight Validation",
+                "run_id": run,
+                "run_attempt": attempt,
+                "status": "completed",
+                "conclusion": "success",
+            }
+        ],
+    }
+    responses = {
+        f"commits/{HEAD}/statuses?per_page=100": [status],
+        f"actions/runs/{run}": run_data,
+        f"actions/runs/{run}/attempts/{attempt}/jobs?per_page=100": jobs,
+    }
+    monkeypatch.setattr(core, "request_json", lambda _r, _t, _m, path: responses[path])
+    assert core.read_verified_upgrade_status(repo, "token", HEAD, pr, requested_base)[0] == expected
+
+
+def test_532_active_authority_can_admit_independently_reviewed_code_without_suspending_gate(monkeypatch):
+    workflow = core.TRUSTED_UPGRADE_WORKFLOW_PATH
+    snapshot = _pr(True)
+    monkeypatch.setattr(core, "request_json", lambda *args: {"path": workflow, "state": "active"})
+    monkeypatch.setattr(core.pre_ready, "load_acceptance_registry", lambda: pytest.fail("circular registry read"))
+    result = core._governance_policy_admission(
+        "fafa33/Project-Hunter", "token", 501, snapshot, HEAD, (workflow,), verified_repair=True
+    )
+    assert result[0] == "success"
+    assert "no operational activation" in result[1]
+
+
+def test_532_full_independent_review_can_prove_code_only_without_scope_registration():
+    criterion = core.REPAIR_ONLY_CRITERION
+    document = {"claims": {"acceptance_criteria": [{"criterion": criterion, "verdict": "satisfied"}]}}
+    assert not core._review_satisfies_repair(document)
+    assert core._review_satisfies_repair(document, (criterion,))
+    assert not core._review_satisfies_repair(document, ("unrelated",))
+
+
+@pytest.mark.parametrize(
+    "case", ["maintenance", "missing-registration", "missing-recovery", "modified-producer", "candidate-producer"]
+)
+def test_independent_repairability_admission(monkeypatch, case):
+    # Code maintenance is not authority activation; a new root cannot use the
+    # prior empty registry, an incomplete exercise list or its own producer.
+    import json
+
+    policy = json.loads(core.CODE_WRITE_POLICY_PATH.read_text())
+    root = "scripts/new_governance_control.py"
+    if case != "maintenance":
+        policy["connector_write_ingress"]["root_of_trust_paths"].append(root)
+        policy["connector_write_ingress"]["prohibited_paths"].append(root)
+    monkeypatch.setattr(core, "read_head_code_write_policy", lambda *_: ("present", policy, None))
+    monkeypatch.setattr(core.pre_ready, "load_acceptance_registry", lambda: pytest.fail("legacy registry read"))
+    paths = (core.CODE_WRITE_POLICY_RELATIVE_PATH,)
+    if case == "modified-producer":
+        paths += (core.TRUSTED_UPGRADE_WORKFLOW_PATH,)
+    result = core._governance_policy_admission("fafa33/Project-Hunter", "token", 501, _pr(True), HEAD, paths)
+    assert (result[0] == "success") is (case == "maintenance")
+
+
+def test_532_protected_maintenance_can_be_reviewed_before_review_exists_but_not_merged(monkeypatch):
+    workflow = core.TRUSTED_UPGRADE_WORKFLOW_PATH
+    monkeypatch.setattr(core, "request_json", lambda *args: {"path": workflow, "state": "active"})
+    args = ("fafa33/Project-Hunter", "token", 501, _pr(True), HEAD, (workflow,))
+    assert core._governance_policy_admission(*args, prepare_review=True)[0] == "success"
+    assert core._governance_policy_admission(*args)[0] == "pending"
+
+
+def test_532_retire_independent_governance_publishers_and_keep_single_readiness():
+    root = Path(__file__).resolve().parents[1]
+    workflows = root / ".github/workflows"
+    for name in ("hunter-governance-review.yml", "hunter-governance-reconcile.yml"):
+        assert not (workflows / name).exists()
+    readiness = (workflows / "hunter-merge-readiness.yml").read_text()
+    assert "Hunter Governance Review Reconcile" not in readiness
+    assert "Hunter / Pre-PR Preflight" not in readiness
+    assert "run: python scripts/hunter_merge_readiness_v2.py" in readiness
+    assert "Hunter / Trusted Preflight Upgrade" in readiness
+    assert "Hunter / Issue Agent Knowledge" in readiness
+    assert "ref: ${{ github.workflow_sha }}" in readiness and "persist-credentials: false" in readiness
+    assert all(not hasattr(core, name) for name in ("review", "publish", "parser", "main", "ReconcileHeadChanged"))
+    import hunter_candidate_admission as mutation
+
+    assert all(
+        not hasattr(mutation, name) for name in ("enforce_candidate_admission", "ready_checks", "parser", "main")
+    )
+    assert callable(mutation.promote_verified_candidate) and callable(mutation.demote_unadmitted_candidate)
+    assert not (workflows / "hunter-candidate-admission.yml").exists()
+    assert not (root / "scripts/hunter_reconcile_recovery.py").exists()
+    assert "hunter_writer_commit_finalizer.py" in (root / ".githooks/pre-commit").read_text()
+    assert "hunter_pre_ready_review as review" in (root / "scripts/hunter_writer_commit_finalizer.py").read_text()

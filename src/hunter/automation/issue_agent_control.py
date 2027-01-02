@@ -51,6 +51,13 @@ from hunter.automation.issue_agent_transport import (
     recipient_key_id,
 )
 from hunter.evidence_intelligence.historical_evidence_adjudication import split_owner_disposition
+from hunter.evidence_intelligence.knowledge_extraction_authority import (
+    KnowledgeExtractionError,
+    validate_owner_adjudication,
+)
+from hunter.evidence_intelligence.knowledge_extraction_authority import (
+    owner_test_selectors as owner_test_selectors,
+)
 
 TRUST_ROOTS_PATH: Final = Path("config/issue_agent_trust_roots.json")
 TRUST_ROOTS_SCHEMA_VERSION: Final = "hunter-issue-agent-trust-roots-v1"
@@ -85,7 +92,7 @@ WRITERS: Final[Mapping[str, WriterWorkflow]] = {
         },
     ),
     RECONCILE_WORKFLOW: WriterWorkflow(
-        frozenset({"schedule", "workflow_dispatch"}),
+        frozenset({"schedule", "workflow_dispatch", "workflow_run"}),
         # ADR 0039 L7: the resolver's real trusted job id is `resolve-finding`. A record that names
         # any other job (for example the old literal `resolve`) can never be produced by a trusted
         # run and is refused by run_provenance(), fail-closed.
@@ -126,46 +133,7 @@ _SHA64 = re.compile(r"[0-9a-f]{64}")
 _REPOSITORY = re.compile(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}")
 #: ADR 0039 L7 manual-PR adoption: the same two bounded selectors the collector parses from an owner reply.
 _OWNER_FAMILY_TAG = re.compile(r"\[family:(DFF-[0-9]{3})\]", re.IGNORECASE)
-#: Bounded, linear replacement for ``r"\[test:([^\]]+::[^\]]+)\]"``. The old
-#: form backtracked super-linearly on owner-controlled colons without a closing
-#: bracket. These limits are part of the evidence contract, not tuning knobs.
-OWNER_TEST_PREFIX = "[test:"
-MAX_OWNER_TEST_SELECTOR_CHARS = 512
-MAX_OWNER_TEST_TAGS = 64
 COMMENTS_PAGE_SIZE = 100
-
-
-def owner_test_selectors(body: str) -> tuple[str, ...]:
-    """Return bounded ``[test:<path>::<selector>]`` values in encounter order.
-
-    Scanning only advances forward: each prefix or closing bracket is found at
-    most once, oversized/malformed tags are skipped, and both selector length
-    and tag count are capped. The caller still compares the exact uppercase
-    set against the signed receipt, so a skipped tag can never authorize.
-    """
-
-    selectors: list[str] = []
-    position = 0
-    while len(selectors) < MAX_OWNER_TEST_TAGS:
-        bracket = body.find("[", position)
-        if bracket < 0:
-            break
-        if body[bracket : bracket + len(OWNER_TEST_PREFIX)].lower() != OWNER_TEST_PREFIX:
-            position = bracket + 1
-            continue
-        content_start = bracket + len(OWNER_TEST_PREFIX)
-        close = body.find("]", content_start)
-        if close < 0:
-            break
-        position = close + 1
-        content = body[content_start:close]
-        if len(content) > MAX_OWNER_TEST_SELECTOR_CHARS:
-            continue
-        separator = content.rfind("::")
-        if separator <= 0 or separator + 2 >= len(content):
-            continue
-        selectors.append(content)
-    return tuple(selectors)
 
 
 class ControlRefused(RuntimeError):
@@ -529,7 +497,8 @@ class GitHubRest:
                 return Read("unknown", diagnostic=_diagnostic(path, category, status, headers, attempts))
             self._sleep(delay)
 
-    def download_artifact(self, artifact_id: int) -> Read:
+    def download_archive(self, artifact_id: int) -> Read:
+        """Existing authenticated bounded archive read, before any member decoding."""
         status, body = self._request("GET", f"{self.API}/repos/{self.repository}/actions/artifacts/{artifact_id}/zip")
         if status == 404 or status == 410:
             return Read("absent")
@@ -540,6 +509,13 @@ class GitHubRest:
             status, body = self._request("GET", location, auth=False)  # signed blob URL: never send the token
         if status != 200 or len(body) > MAX_ARTIFACT_BYTES:
             return Read("unknown")
+        return Read("ok", body)
+
+    def download_artifact(self, artifact_id: int) -> Read:
+        result = self.download_archive(artifact_id)
+        if result.status != "ok":
+            return result
+        body = result.value
         try:
             with zipfile.ZipFile(io.BytesIO(body)) as archive:
                 members = archive.infolist()
@@ -625,6 +601,9 @@ def run_provenance(github: GitHub, configuration: Configuration) -> state.Proven
         run = memo[run_id]
         if not isinstance(run, Mapping):
             return False
+        if recorded_by["workflow_path"] == RECONCILE_WORKFLOW and run.get("event") == "workflow_run":
+            if recorded_by["job"] != "resolve-finding" or recorded_by["role"] != "reconcile":
+                return False
         return (
             run.get("id") == run_id
             and run.get("run_attempt") == 1
@@ -1551,6 +1530,7 @@ class ResolutionProof:
     adoption_receipt_sha256: str | None = None
     existing_reply_id: int | None = None
     original_review_head: str | None = None
+    owner_adjudication: Mapping[str, Any] | None = None
 
 
 def _current_thread_conflict(
@@ -1700,6 +1680,107 @@ def live_evidence_reply(
     raise FactsUnavailable("review comment pagination limit reached before the end of the list")
 
 
+def _live_scoped_owner_adjudication(
+    github: GitHub,
+    configuration: Configuration,
+    number: int,
+    thread: ReviewThread,
+    source: Mapping[str, Any],
+) -> dict[str, Any] | None:
+    """Re-observe the signed v2 source, not a similar owner reply.
+
+    The PR and exact comment REST resources establish repository, owner, open
+    state and revision; the bounded thread-comment inventory excludes another
+    structured disposition. An ambiguous observation grants no mutation.
+    """
+    try:
+        proof = validate_owner_adjudication(
+            dict(source), repository=configuration.repository, owner_login=configuration.owner_login
+        )
+        if (
+            proof["source_pr"] != number
+            or proof["opening_comment_id"] != thread.comment_id
+            or proof["affected_path"] != thread.path
+        ):
+            return None
+        root = f"/repos/{configuration.repository}/pulls"
+        pr = definitive(github.get(f"{root}/{number}"))
+        if not isinstance(pr, Mapping):
+            return None
+        base, head = pr.get("base"), pr.get("head")
+        repo = base.get("repo") if isinstance(base, Mapping) else None
+        owner = repo.get("owner") if isinstance(repo, Mapping) else None
+        if (
+            pr.get("number") != number
+            or pr.get("state") != "open"
+            or pr.get("merged") is not False
+            or not isinstance(head, Mapping)
+            or head.get("sha") != proof["reviewed_head_sha"]
+            or not isinstance(base, Mapping)
+            or base.get("sha") != proof["reviewed_base_sha"]
+            or not isinstance(repo, Mapping)
+            or repo.get("id") != configuration.repository_id
+            or repo.get("full_name") != configuration.repository
+            or not isinstance(owner, Mapping)
+            or owner.get("id") != proof["owner_id"]
+            or owner.get("login") != configuration.owner_login
+        ):
+            return None
+
+        def exact_reply(item: Any) -> bool:
+            if not isinstance(item, Mapping):
+                return False
+            author = item.get("user")
+            return bool(
+                item.get("id") == proof["reply_comment_id"]
+                and item.get("in_reply_to_id") == thread.comment_id
+                and item.get("pull_request_url") == f"https://api.github.com{root}/{number}"
+                and item.get("path") == thread.path
+                and isinstance(author, Mapping)
+                and author.get("id") == proof["owner_id"]
+                and author.get("login") == configuration.owner_login
+                and item.get("body") == proof["reply_body"]
+            )
+
+        direct = definitive(github.get(f"{root}/comments/{proof['reply_comment_id']}"))
+        if not exact_reply(direct):
+            return None
+        seen = 0
+        for page in range(1, 101):
+            comments = definitive(github.get(f"{root}/{number}/comments?per_page={COMMENTS_PAGE_SIZE}&page={page}"))
+            if not isinstance(comments, list):
+                return None
+            for item in comments:
+                if not isinstance(item, Mapping):
+                    return None
+                if item.get("id") == proof["reply_comment_id"]:
+                    if not exact_reply(item):
+                        return None
+                    seen += 1
+                    continue
+                if item.get("in_reply_to_id") != thread.comment_id:
+                    continue
+                author = item.get("user")
+                if not isinstance(author, Mapping):
+                    return None
+                if author.get("id") == proof["owner_id"] or author.get("login") == configuration.owner_login:
+                    body = item.get("body")
+                    if (
+                        author.get("id") != proof["owner_id"]
+                        or author.get("login") != configuration.owner_login
+                        or not isinstance(body, str)
+                        or split_owner_disposition(body)[0] is not None
+                        or _OWNER_FAMILY_TAG.search(body) is not None
+                        or owner_test_selectors(body)
+                    ):
+                        return None
+            if len(comments) < COMMENTS_PAGE_SIZE:
+                return proof if seen == 1 else None
+        return None
+    except (FactsUnavailable, KnowledgeExtractionError):
+        return None
+
+
 def manual_adoption_proof(
     github: GitHub,
     configuration: Configuration,
@@ -1725,8 +1806,10 @@ def manual_adoption_proof(
     head = str(receipt.get("correction_commit") or "")
     if _SHA40.fullmatch(head) is None:
         return None
-    digest = knowledge.verified_manual_adoption_at_head(known, finding_id, exact_head=head)
-    if digest is None:
+    scoped = receipt.get("adjudication")
+    owner_adjudication = None
+    # Retain the legacy cheap refusal before any authenticated API read.
+    if scoped is None and knowledge.verified_manual_adoption_at_head(known, finding_id, exact_head=head) is None:
         return None
     live_head, threads = review_threads(github, configuration, item.pull_request_number)
     if live_head != head:
@@ -1744,16 +1827,31 @@ def manual_adoption_proof(
     tests = tuple(sorted({str(item) for item in receipt.get("regression_evidence") or []}))
     if not tests:
         return None
-    reply_id = live_evidence_reply(
-        github,
-        configuration,
-        item.pull_request_number,
-        matched[0],
-        head,
-        family_id=str(receipt["family_id"]),
-        tests=tests,
-    )
+    if scoped is not None:
+        if not isinstance(scoped, Mapping) or not isinstance(scoped.get("source"), Mapping):
+            return None
+        owner_adjudication = _live_scoped_owner_adjudication(
+            github, configuration, item.pull_request_number, matched[0], scoped["source"]
+        )
+        if owner_adjudication is None:
+            return None
+        reply_id = owner_adjudication["reply_comment_id"]
+    else:
+        reply_id = live_evidence_reply(
+            github,
+            configuration,
+            item.pull_request_number,
+            matched[0],
+            head,
+            family_id=str(receipt["family_id"]),
+            tests=tests,
+        )
     if reply_id is None:
+        return None
+    digest = knowledge.verified_manual_adoption_at_head(
+        known, finding_id, exact_head=head, owner_adjudication=owner_adjudication
+    )
+    if digest is None:
         return None
     conclusion, preflight_run = _preflight(github, configuration, head)
     if conclusion != "success" or preflight_run is None:
@@ -1771,6 +1869,7 @@ def manual_adoption_proof(
         adoption_receipt_sha256=digest,
         existing_reply_id=reply_id,
         original_review_head=original_review_head,
+        owner_adjudication=owner_adjudication,
     )
 
 
@@ -1804,6 +1903,17 @@ def resolve_thread(github: GitHub, configuration: Configuration, proof: Resoluti
             return None
         thread = matched[0]
         reply_id = proof.existing_reply_id
+        if proof.owner_adjudication is not None:
+            source = proof.owner_adjudication
+            if (
+                proof.adoption_receipt_sha256 is None
+                or reply_id != source.get("reply_comment_id")
+                or source.get("reviewed_head_sha") != head
+                or thread.fingerprint != proof.thread.fingerprint
+                or _live_scoped_owner_adjudication(github, configuration, proof.pull_request_number, thread, source)
+                is None
+            ):
+                return None
         if reply_id is not None:
             if thread.resolved:
                 return reply_id  # already resolved: a retry only records the same evidence, never mutates again
@@ -1827,6 +1937,39 @@ def resolve_thread(github: GitHub, configuration: Configuration, proof: Resoluti
         # An indefinite read or write is never reported as a resolution: the finding stays open and the next
         # pass re-observes the thread, so an ambiguous or lost acknowledgement cannot look like success.
         return None
+    if proof.owner_adjudication is not None:
+        # Do not perform post-write reads when the mutation was refused.
+        event = resolved.get("resolveReviewThread") if isinstance(resolved, Mapping) else None
+        scoped_result = event.get("thread") if isinstance(event, Mapping) else None
+        if not isinstance(scoped_result, Mapping) or scoped_result.get("isResolved") is not True:
+            return None
+        # GitHub has no compare-and-swap on raw reply bytes. A successful
+        # transport response alone is not durable proof if facts changed
+        # during the mutation; recover through a fresh exact observation.
+        try:
+            after_head, after_threads = review_threads(github, configuration, proof.pull_request_number)
+            after = [
+                item
+                for item in after_threads
+                if item.node_id == thread.node_id
+                and item.comment_id == thread.comment_id
+                and item.fingerprint == thread.fingerprint
+            ]
+            if (
+                after_head != proof.remediated_head_sha
+                or len(after) != 1
+                or not after[0].resolved
+                or _current_thread_conflict(
+                    after_threads, thread.comment_id, thread.fingerprint, original_review_head=original_review_head
+                )
+                or _live_scoped_owner_adjudication(
+                    github, configuration, proof.pull_request_number, after[0], proof.owner_adjudication
+                )
+                is None
+            ):
+                return None
+        except FactsUnavailable:
+            return None
     result = resolved.get("resolveReviewThread", {}).get("thread") if isinstance(resolved, Mapping) else None
     return reply_id if isinstance(result, Mapping) and result.get("isResolved") is True else None
 
@@ -1946,6 +2089,13 @@ def observe(
         fields["result_artifacts"] = _named_artifacts(
             github, repository, run_id, state.result_artifact_name(view.authorization_id)
         ) + _named_artifacts(github, repository, run_id, state.fallback_result_artifact_name(view.authorization_id))
+        if view.staged_execution:
+            fields["checkpoint_artifacts"] = _named_artifacts(
+                github,
+                repository,
+                run_id,
+                state.stage_checkpoint_artifact_name(view.authorization_id, len(view.stage_checkpoints) + 1),
+            )
         fields["executor_conclusion"] = executor_conclusion
         if executor_advisory_code in state.ADVISORY_CODES:
             fields["executor_advisory_code"] = executor_advisory_code
@@ -2103,6 +2253,71 @@ def _bound_result(
         },
         "result_plaintext_sha256": declared.plaintext_sha256,
     }, None
+
+
+def _bound_stage_checkpoint(
+    github: GitHub,
+    configuration: Configuration,
+    view: state.AuthorizationView,
+    artifact: state.ArtifactFact,
+    executor_job_id: int,
+    attestation_sha256: str | None,
+) -> dict[str, Any]:
+    """Bind the checkpoint of the exact completed, nonce-owned executor job.
+
+    The isolated executor key is unchanged. The control role sees only the
+    sealed header and its artifact digest, just as for final result binding.
+    The next executor decrypts and verifies these exact bytes before resuming.
+    """
+    pending = view.pending_resume
+    recipient = configuration.fallback_handoff_recipient
+    if pending is None or pending["bound_run_id"] is None or recipient is None:
+        raise FactsUnavailable("checkpoint has no bound execution or recipient")
+    ciphertext = definitive(github.download_artifact(artifact.artifact_id))
+    if not isinstance(ciphertext, bytes) or artifact.size > MAX_ARTIFACT_BYTES or not artifact.digest:
+        raise Frozen("STATE_CORRUPT", "invalid stage checkpoint artifact")
+    bound = view.evidence[state.AUTHORIZED]
+    try:
+        declared = header(ciphertext)
+        index = len(view.stage_checkpoints) + 1
+        expected = TransportBinding(
+            payload_kind="checkpoint",
+            repository_id=configuration.repository_id,
+            issue_number=view.records[0]["issue_number"],
+            authorization_id=view.authorization_id,
+            base_sha=bound["base_sha"],
+            task_scope_sha256=bound["task_scope_sha256"],
+            execution_id=view.execution_id,
+            handoff_sha256=bound["lineage"]["handoff_sha256"],
+            plaintext_sha256=declared.plaintext_sha256,
+            recipient_key_id=recipient_key_id(recipient),
+            stage_index=index,
+            stage_nonce=pending["nonce"],
+            stage_run_id=pending["bound_run_id"],
+            stage_attestation_sha256=declared.stage_attestation_sha256,
+        )
+        if declared != expected or (
+            attestation_sha256 is not None and declared.stage_attestation_sha256 != attestation_sha256
+        ):
+            raise TransportIntegrityError("checkpoint identity differs")
+    except TransportIntegrityError as error:
+        raise Frozen("STATE_CORRUPT", "checkpoint header differs from the signed execution") from error
+    return {
+        "nonce": pending["nonce"],
+        "stage_index": index,
+        "plan_sha256": bound["lineage"]["adaptive_plan_sha256"],
+        "checkpoint_artifact": {
+            "run_id": pending["bound_run_id"],
+            "artifact_id": artifact.artifact_id,
+            "artifact_digest": artifact.digest,
+            "ciphertext_sha256": state.sha256_hex(ciphertext),
+            "aad_sha256": declared.digest(),
+            "recipient_key_id": declared.recipient_key_id,
+        },
+        "checkpoint_plaintext_sha256": declared.plaintext_sha256,
+        "executor_job_id": executor_job_id,
+        "attestation_sha256": declared.stage_attestation_sha256,
+    }
 
 
 def _evidence(
@@ -2314,6 +2529,36 @@ def step(
             now=now,
         )
         return decision
+    if decision.action == "checkpoint":
+        if role not in {"bind", "reconcile"}:
+            return state.Decision("noop", reason="role cannot bind a stage checkpoint")
+        assert decision.evidence_hint is not None and not isinstance(
+            observation.facts.checkpoint_artifacts, type(state.UNKNOWN)
+        )
+        artifact = next(
+            a for a in observation.facts.checkpoint_artifacts if a.artifact_id == decision.evidence_hint["artifact_id"]
+        )
+        if observation.executor_job_id is None:
+            return state.Decision("noop", reason="stage executor job not definitively observed")
+        evidence = _bound_stage_checkpoint(
+            github, configuration, view, artifact, observation.executor_job_id, fallback_attestation_sha256
+        )
+        ledger.append(view.authorization_id, kind="stage_checkpoint", target=view.state, evidence=evidence, now=now)
+        # The next stage is part of the same signed plan. Re-derive it from
+        # the authenticated ledger and bind a fresh nonce, never reuse a run.
+        if chain:
+            return step(
+                github=github,
+                configuration=configuration,
+                store=store,
+                signing_key=signing_key,
+                writer=writer,
+                issue=issue,
+                clock=clock,
+                new_nonce=new_nonce,
+                chain=False,
+            )
+        return decision
     if decision.action == "transition":
         built = _evidence(
             decision,
@@ -2334,6 +2579,31 @@ def step(
         return decision if target == decision.target_state else state.Decision("fail", code=evidence["code"])
     if decision.action in {"resume", "redispatch", "abandon_resume"} and role not in state.RESUME_ROLES:
         return state.Decision("noop", reason=f"{role} does not manage resumes")
+    if view.staged_execution and decision.stage == "fallback" and decision.action in {"resume", "redispatch"}:
+        live = definitive(github.get(f"/repos/{configuration.repository}/issues/{issue}"))
+        if not isinstance(live, Mapping) or not isinstance(live.get("labels"), list):
+            raise FactsUnavailable("governing Issue facts unavailable before stage dispatch")
+        claims = view.binding("claims")
+        labels = {item.get("name") for item in live["labels"] if isinstance(item, Mapping)}
+        refusal = None
+        if live.get("state") != "open" or "pull_request" in live:
+            refusal = "ISSUE_CLOSED"
+        elif claims["label"] not in labels:
+            refusal = "OWNER_WITHDREW"
+        elif (
+            state.sha256_hex(str(live.get("title") or "").encode()) != claims["title_sha256"]
+            or state.sha256_hex(str(live.get("body") or "").encode()) != claims["body_sha256"]
+        ):
+            refusal = "ISSUE_CHANGED_AFTER_AUTHORIZATION"
+        if refusal:
+            ledger.append(
+                view.authorization_id,
+                kind="transition",
+                target=state.FAILED,
+                evidence={"code": refusal, "failed_from_state": view.state},
+                now=now,
+            )
+            return state.Decision("fail", code=refusal)
     if decision.action == "resume":
         assert decision.stage is not None
         nonce = new_nonce()

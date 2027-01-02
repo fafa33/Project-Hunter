@@ -187,3 +187,118 @@ def test_exactly_one_authorization_source_is_required(harness: _Harness, tmp_pat
         with pytest.raises(lifecycle.LifecycleRefused):
             lifecycle.cmd_authorize_prepare(harness.configuration, arguments)  # type: ignore[arg-type]
     assert harness.received == []
+
+
+def test_532_lifecycle_authorizer_accepts_only_current_owner_signed_runtime_evidence(monkeypatch):
+    from dataclasses import replace
+    from datetime import UTC, datetime, timedelta
+
+    from hunter.automation import issue_agent_control as control
+    from hunter.automation import issue_agent_state as state
+    from hunter.evidence_intelligence.smart_prompt_routing import VerifiedRuntimeCapacity, runtime_invocation_digest
+
+    root = Path(__file__).resolve().parents[1]
+    configuration = replace(
+        control.load_configuration(root), authorization_verifying_key=ISSUER_KEY.public_key().public_bytes_raw().hex()
+    )
+    now = datetime.now(UTC)
+    argv = ("test-runtime", "--model", "exact-model")
+    capacity = VerifiedRuntimeCapacity(
+        model_identity="model@version",
+        runtime_identity="runtime@version",
+        tokenizer_identity="tokenizer@version",
+        context_tokens=100_000,
+        effective_context_tokens=95_000,
+        overhead_tokens=10_000,
+        response_tokens=20_000,
+        tokens_per_utf8_byte_upper_bound=1,
+        evidence_sha256="1" * 64,
+        invocation_sha256=runtime_invocation_digest(argv),
+        observed_at=(now - timedelta(minutes=2)).isoformat(),
+        valid_until=(now + timedelta(minutes=2)).isoformat(),
+    )
+    claims = {
+        "schema_version": "hunter-issue-agent-runtime-capacity-v1",
+        "repository": configuration.repository,
+        "repository_id": configuration.repository_id,
+        "capacity": capacity.document(),
+    }
+    envelope = {
+        **claims,
+        "issuer_signature": ISSUER_KEY.sign(
+            b"hunter-issue-agent-runtime-capacity-v1:" + state.canonical_json(claims)
+        ).hex(),
+    }
+    monkeypatch.setenv(lifecycle.RUNTIME_CAPACITY_EVIDENCE_ENV, state.canonical_json(envelope).decode())
+    monkeypatch.setenv("HUNTER_ISSUE_AGENT_AUTHORIZATION_VERIFYING_KEY", configuration.authorization_verifying_key)
+    monkeypatch.setenv("HUNTER_PROMPT_AUTOMATION_VERIFYING_KEY", configuration.prompt_verifying_key)
+    monkeypatch.setenv(lifecycle.STATE_SIGNING_KEY_ENV, "ff" * 32)
+    monkeypatch.setattr(lifecycle, "_run_context", lambda: (100, 1, "c" * 40))
+    monkeypatch.setattr(lifecycle, "_knowledge_overlay", lambda *_: [])
+    github = control.GitHubRest(
+        configuration.repository, "fixture-reader", opener=lambda *_a, **_k: pytest.fail("unexpected API")
+    )
+    deps = lifecycle._authorize_dependencies(configuration, github, repository_checkout=root)
+    assert deps.runtime_capacity == capacity
+    assert lifecycle._runtime_capacity_evidence(configuration, argv=argv) == capacity
+    with pytest.raises(lifecycle.LifecycleRefused):
+        lifecycle._runtime_capacity_evidence(configuration, argv=argv[:-1] + ("substitute",))
+    monkeypatch.setenv(
+        lifecycle.RUNTIME_CAPACITY_EVIDENCE_ENV,
+        state.canonical_json({**envelope, "capacity": {**capacity.document(), "overhead_tokens": 1}}).decode(),
+    )
+    with pytest.raises(lifecycle.LifecycleRefused):
+        lifecycle._runtime_capacity_evidence(configuration)
+    # Contract-only fixture: this is not a real provider qualification.
+    native = replace(
+        capacity,
+        tokenizer_identity=None,
+        context_tokens=None,
+        effective_context_tokens=None,
+        overhead_tokens=None,
+        response_tokens=None,
+        tokens_per_utf8_byte_upper_bound=None,
+        native_admission_identity="trusted-native-pre-dispatch@fixture",
+        native_prompt_bytes=65_000,
+        native_response_reserve_bytes=20_000,
+    )
+    native_claims = {
+        **claims,
+        "schema_version": "hunter-issue-agent-runtime-capacity-v2",
+        "capacity": native.document(),
+    }
+    native_envelope = {
+        **native_claims,
+        "issuer_signature": ISSUER_KEY.sign(
+            b"hunter-issue-agent-runtime-capacity-v2:" + state.canonical_json(native_claims)
+        ).hex(),
+    }
+    monkeypatch.setenv(lifecycle.RUNTIME_CAPACITY_EVIDENCE_ENV, state.canonical_json(native_envelope).decode())
+    assert lifecycle._runtime_capacity_evidence(configuration, argv=argv) == native
+    with pytest.raises(lifecycle.LifecycleRefused):
+        lifecycle._runtime_capacity_evidence(configuration, argv=argv[:-1] + ("substitute",))
+    # Neither a legacy domain nor a tampered signed bound is an authorization.
+    legacy_native = {**native_claims, "schema_version": "hunter-issue-agent-runtime-capacity-v1"}
+    monkeypatch.setenv(
+        lifecycle.RUNTIME_CAPACITY_EVIDENCE_ENV,
+        state.canonical_json(
+            {
+                **legacy_native,
+                "issuer_signature": ISSUER_KEY.sign(
+                    b"hunter-issue-agent-runtime-capacity-v1:" + state.canonical_json(legacy_native)
+                ).hex(),
+            }
+        ).decode(),
+    )
+    with pytest.raises(lifecycle.LifecycleRefused):
+        lifecycle._runtime_capacity_evidence(configuration, argv=argv)
+    monkeypatch.setenv(
+        lifecycle.RUNTIME_CAPACITY_EVIDENCE_ENV,
+        state.canonical_json(
+            {**native_envelope, "capacity": {**native.document(), "native_prompt_bytes": 100_000}}
+        ).decode(),
+    )
+    with pytest.raises(lifecycle.LifecycleRefused):
+        lifecycle._runtime_capacity_evidence(configuration, argv=argv)
+    monkeypatch.delenv(lifecycle.RUNTIME_CAPACITY_EVIDENCE_ENV)
+    assert lifecycle._runtime_capacity_evidence(configuration) is None

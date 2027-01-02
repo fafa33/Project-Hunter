@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -12,8 +13,8 @@ from typing import Any
 import yaml
 
 from hunter.acquisition.repositories import FileAcquisitionRepository
-from hunter.automation import AutomationJobRunner, AutomationScheduler, load_automation_config
-from hunter.automation.execution import AutomationPipelineExecutor
+from hunter.automation.configuration import load_automation_config
+from hunter.automation.contracts import PipelineExecutor
 from hunter.automation.models import AutomationPipelinePlan
 from hunter.discovery.automation import DISCOVERY_JOB_IDS, discovery_job_definitions
 from hunter.persistence.models import QuerySpec
@@ -82,14 +83,21 @@ class ReadOnlyDiscoveryExecutor:
     jobs and enables only the authorized read-only discovery commands.
     """
 
-    def __init__(self) -> None:
-        self._discovery = DataOpsExecutor()
-        self._pipeline = AutomationPipelineExecutor()
+    def __init__(
+        self, *, discovery_executor: PipelineExecutor, fallback_factory: Callable[[], PipelineExecutor]
+    ) -> None:
+        if not callable(discovery_executor) or not callable(fallback_factory):
+            raise TypeError("discovery executor and fallback factory must be callable")
+        self._discovery = discovery_executor
+        self._fallback_factory = fallback_factory
+        self._pipeline: PipelineExecutor | None = None
 
     def __call__(self, plan: AutomationPipelinePlan, context: PipelineContext) -> PipelineContext:
         operation = str(plan.target.metadata.get("operation") or plan.target.target_id)
         if plan.target.target_type == "operation" and operation in READ_ONLY_DISCOVERY_OPERATIONS:
             return self._discovery(plan, context)
+        if self._pipeline is None:
+            self._pipeline = self._fallback_factory()
         return self._pipeline(plan, context)
 
 
@@ -173,6 +181,9 @@ def install_data_ops_jobs(path: Path = Path("configs/automation.yaml")) -> tuple
 
 
 def run_data_ops_now(path: Path = Path("configs/automation.yaml")) -> tuple[Any, ...]:
+    from hunter.automation.runner import AutomationJobRunner
+    from hunter.automation.scheduler import AutomationScheduler
+
     config = load_automation_config(path)
     jobs = tuple(job for job in config.jobs if job.job_id in DATA_OPS_JOB_IDS)
     database = _data_ops_database(path)
@@ -220,6 +231,8 @@ def data_ops_failures() -> tuple[DataOpsRunDetail, ...]:
 
 
 def _persist_job_definitions(path: Path) -> None:
+    from hunter.automation.runner import AutomationJobRunner
+
     config = load_automation_config(path)
     database = _data_ops_database(path)
     database.parent.mkdir(parents=True, exist_ok=True)

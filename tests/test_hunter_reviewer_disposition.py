@@ -6,6 +6,7 @@ from unittest.mock import Mock
 import hunter_defect_prevention_preflight as prevention
 import hunter_merge_readiness_v2 as readiness
 import hunter_pre_push
+import hunter_validation_receipt as validation_receipt
 
 
 def test_unresolved_validated_finding_cannot_be_resolved_by_thread_resolution_alone(tmp_path, monkeypatch) -> None:
@@ -224,7 +225,7 @@ def test_escalated_recurrence_with_missing_or_invalid_evidence_or_refs_fails(tmp
             "mapped_defect_id": "PRH-007",
             "resolution_state": "resolved",
             "guard_reference": "scripts/hunter_governance_review_v2.py::candidate_admission",
-            "test_reference": "tests/test_hunter_candidate_admission.py::test_admitted_candidate_stays_ready",
+            "test_reference": "tests/test_hunter_merge_readiness_v2.py::test_green_current_state_is_merge_ready",
         },
         # whitespace-only permanent_disposition_evidence
         {
@@ -236,7 +237,7 @@ def test_escalated_recurrence_with_missing_or_invalid_evidence_or_refs_fails(tmp
             "resolution_state": "resolved",
             "permanent_disposition_evidence": "   ",
             "guard_reference": "scripts/hunter_governance_review_v2.py::candidate_admission",
-            "test_reference": "tests/test_hunter_candidate_admission.py::test_admitted_candidate_stays_ready",
+            "test_reference": "tests/test_hunter_merge_readiness_v2.py::test_green_current_state_is_merge_ready",
         },
         # boolean placeholder for guard_reference
         {
@@ -248,7 +249,7 @@ def test_escalated_recurrence_with_missing_or_invalid_evidence_or_refs_fails(tmp
             "resolution_state": "resolved",
             "permanent_disposition_evidence": "Valid evidence",
             "guard_reference": True,
-            "test_reference": "tests/test_hunter_candidate_admission.py::test_admitted_candidate_stays_ready",
+            "test_reference": "tests/test_hunter_merge_readiness_v2.py::test_green_current_state_is_merge_ready",
         },
         # missing test_reference
         {
@@ -286,7 +287,7 @@ def test_reference_target_to_nonexistent_file_or_symbol_fails(tmp_path, monkeypa
         "resolution_state": "resolved",
         "permanent_disposition_evidence": "Valid evidence",
         "guard_reference": "scripts/nonexistent_guard.py::guard",
-        "test_reference": "tests/test_hunter_candidate_admission.py::test_admitted_candidate_stays_ready",
+        "test_reference": "tests/test_hunter_merge_readiness_v2.py::test_green_current_state_is_merge_ready",
     }
     path = tmp_path / "REVIEWER_FINDING_DISPOSITIONS.json"
     path.write_text(json.dumps({"version": 1, "purpose": "test", "findings": [nonexistent_file]}), encoding="utf-8")
@@ -304,7 +305,7 @@ def test_reference_target_to_nonexistent_file_or_symbol_fails(tmp_path, monkeypa
         "resolution_state": "resolved",
         "permanent_disposition_evidence": "Valid evidence",
         "guard_reference": "scripts/hunter_governance_review_v2.py::nonexistent_symbol_func",
-        "test_reference": "tests/test_hunter_candidate_admission.py::test_admitted_candidate_stays_ready",
+        "test_reference": "tests/test_hunter_merge_readiness_v2.py::test_green_current_state_is_merge_ready",
     }
     path.write_text(json.dumps({"version": 1, "purpose": "test", "findings": [nonexistent_symbol]}), encoding="utf-8")
 
@@ -424,7 +425,7 @@ def test_deterministic_preflight_failure_cannot_cross_normal_push_boundary(tmp_p
         raise AssertionError(args)
 
     monkeypatch.setattr(hunter_pre_push, "_run_git", fake_git)
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     monkeypatch.setattr(
         hunter_pre_push, "_run_hgcc_contract_check", lambda _repo: type("Result", (), {"returncode": 0, "stderr": ""})()
     )
@@ -440,8 +441,7 @@ def test_deterministic_preflight_failure_cannot_cross_normal_push_boundary(tmp_p
     lane = Mock(return_value=124)
     monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", lane)
     downstream = Mock(side_effect=AssertionError("a failed safety lane must stop publication"))
-    for boundary in ("_run_workflow_trigger_contracts", "_run_mapped_regressions", "_run_preventive_obligations"):
-        monkeypatch.setattr(hunter_pre_push, boundary, downstream)
+    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", downstream)
 
     update = [f"refs/heads/main {'a'*40} refs/heads/main {'0'*40}\n"]
     exit_code = hunter_pre_push.enforce_pre_push(update)

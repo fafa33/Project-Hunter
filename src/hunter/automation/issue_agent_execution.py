@@ -103,6 +103,8 @@ from hunter.evidence_intelligence.smart_prompt_routing import (
     PromptTaskRequest,
     PromptTaskRouteRegistry,
     SmartPromptMachine,
+    VerifiedRuntimeCapacity,
+    runtime_engineering_profile,
 )
 from hunter.evidence_intelligence.source_handling import SourceHandlingBlockedError
 from hunter.evidence_intelligence.source_handling_persistence import (
@@ -934,7 +936,260 @@ class SignedIssueAgentAuthorization:
         )
 
 
-def issue_agent_task_text(authorization: IssueAgentAuthorization) -> str:
+_EXECUTION_CONTRACT_PREFIX = "<!-- hunter-execution-contract-v1\n"
+_EXECUTION_CONTRACT_SUFFIX = "\n-->"
+
+
+_EXECUTION_CONTRACT_REF_PREFIX = "<!-- hunter-execution-contract-ref-v1\n"
+
+
+def execution_contract_reference(body: str) -> dict[str, Any] | None:
+    marker = "<!-- hunter-execution-contract-ref-v1"
+    if marker not in body:
+        return None
+    if (
+        body.count(marker) != 1
+        or body.count(_EXECUTION_CONTRACT_REF_PREFIX) != 1
+        or "<!-- hunter-execution-contract-v1" in body
+    ):
+        raise IssueAgentAuthorizationError("related execution contract reference is ambiguous")
+    start = body.index(_EXECUTION_CONTRACT_REF_PREFIX)
+    end = body.find(_EXECUTION_CONTRACT_SUFFIX, start + len(_EXECUTION_CONTRACT_REF_PREFIX))
+    if end < 0:
+        raise IssueAgentAuthorizationError("related execution contract reference not closed")
+    try:
+        pointer = json.loads(
+            body[start + len(_EXECUTION_CONTRACT_REF_PREFIX) : end], object_pairs_hook=_reject_duplicate_json_keys
+        )
+        source = body[:start] + body[end + len(_EXECUTION_CONTRACT_SUFFIX) :]
+        if (
+            not isinstance(pointer, dict)
+            or set(pointer) != {"schema_version", "comment_id", "owner_id", "source_sha256", "contract_sha256"}
+            or pointer["schema_version"] != "hunter-execution-contract-ref-v1"
+            or any(type(pointer[k]) is not int or pointer[k] <= 0 for k in ("comment_id", "owner_id"))
+            or pointer["source_sha256"] != hashlib.sha256(source.encode()).hexdigest()
+            or not isinstance(pointer["contract_sha256"], str)
+            or re.fullmatch(r"[0-9a-f]{64}", pointer["contract_sha256"]) is None
+        ):
+            raise ValueError("invalid reference")
+        return pointer
+    except (ValueError, TypeError, KeyError) as error:
+        raise IssueAgentAuthorizationError("related execution contract reference source or digest invalid") from error
+
+
+def resolve_issue_execution_contract(
+    body: str,
+    *,
+    related_comment: Mapping[str, Any] | None = None,
+    repository: str | None = None,
+    issue_number: int | None = None,
+    owner_login: str | None = None,
+) -> dict[str, Any] | None:
+    """Project an explicit owner-classified, exact signed Issue source.
+
+    This is not a summarizer. Every source byte belongs to a contiguous
+    authenticated range. The owner authorizes the full Issue body and the
+    classification together through the existing signed authorization.
+    Historical ranges remain in the signed original / Source Handling intake.
+    Mission, acceptance criteria and permanent policy sections cannot be
+    classified as history. An absent contract preserves the v1 task unchanged.
+    """
+    if not isinstance(body, str):
+        raise IssueAgentAuthorizationError("execution contract requires the exact Issue body")
+    pointer = execution_contract_reference(body)
+    if pointer is not None:
+        comment = related_comment
+        if (
+            not isinstance(comment, Mapping)
+            or not repository
+            or not issue_number
+            or not owner_login
+            or comment.get("id") != pointer["comment_id"]
+            or comment.get("issue_url") != f"https://api.github.com/repos/{repository}/issues/{issue_number}"
+            or not isinstance(comment.get("user"), Mapping)
+            or comment["user"].get("login") != owner_login
+            or comment["user"].get("id") != pointer["owner_id"]
+            or not isinstance(comment.get("body"), str)
+            or hashlib.sha256(comment["body"].encode()).hexdigest() != pointer["contract_sha256"]
+        ):
+            raise IssueAgentAuthorizationError("related owner execution contract is absent, foreign or changed")
+        start = body.index(_EXECUTION_CONTRACT_REF_PREFIX)
+        end = body.index(_EXECUTION_CONTRACT_SUFFIX, start + len(_EXECUTION_CONTRACT_REF_PREFIX))
+        body = (
+            body[:start]
+            + _EXECUTION_CONTRACT_PREFIX
+            + comment["body"]
+            + _EXECUTION_CONTRACT_SUFFIX
+            + body[end + len(_EXECUTION_CONTRACT_SUFFIX) :]
+        )
+    elif related_comment is not None:
+        raise IssueAgentAuthorizationError("unreferenced related owner execution contract")
+    marker = "<!-- hunter-execution-contract-v1"
+    if marker not in body:
+        return None
+    if body.count(marker) != 1 or body.count(_EXECUTION_CONTRACT_PREFIX) != 1:
+        raise IssueAgentAuthorizationError("execution contract marker is ambiguous")
+    start = body.index(_EXECUTION_CONTRACT_PREFIX)
+    end = body.find(_EXECUTION_CONTRACT_SUFFIX, start + len(_EXECUTION_CONTRACT_PREFIX))
+    if end < 0:
+        raise IssueAgentAuthorizationError("execution contract is not closed")
+    try:
+        contract = json.loads(
+            body[start + len(_EXECUTION_CONTRACT_PREFIX) : end], object_pairs_hook=_reject_duplicate_json_keys
+        )
+    except (ValueError, TypeError) as error:
+        raise IssueAgentAuthorizationError("execution contract JSON is invalid") from error
+    source = body[:start] + body[end + len(_EXECUTION_CONTRACT_SUFFIX) :]
+    raw = source.encode("utf-8")
+    sha = hashlib.sha256(raw).hexdigest()
+    if (
+        not isinstance(contract, dict)
+        or not {"schema_version", "source_sha256", "ranges", "objective"}
+        <= set(contract)
+        <= {"schema_version", "source_sha256", "ranges", "objective", "editable_paths"}
+        or contract["schema_version"] != "hunter-execution-contract-v1"
+        or contract["source_sha256"] != sha
+    ):
+        raise IssueAgentAuthorizationError("execution contract source identity differs from exact Issue")
+    rows = contract["ranges"]
+    objective = contract["objective"]
+    if (
+        not isinstance(objective, str)
+        or not objective.strip()
+        or not isinstance(rows, list)
+        or not 1 <= len(rows) <= 256
+    ):
+        raise IssueAgentAuthorizationError("invalid owner execution contract objective or range inventory")
+    active: list[tuple[int, int, str, list[str]]] = []
+    active_scope_paths: set[str] = set()
+    cursor = 0
+    scope_count = 0
+    for row in rows:
+        if not isinstance(row, dict) or not {"start", "end", "kind", "sha256", "reason"} <= set(row) <= {
+            "start",
+            "end",
+            "kind",
+            "sha256",
+            "reason",
+            "paths",
+        }:
+            raise IssueAgentAuthorizationError("execution contract range schema mismatch")
+        lo, hi, kind = row["start"], row["end"], row["kind"]
+        applies = row.get("paths", [])
+        if (
+            not isinstance(applies, list)
+            or not all(isinstance(p, str) and p for p in applies)
+            or len(set(applies)) != len(applies)
+            or (applies and kind != "REQUIRED")
+        ):
+            raise IssueAgentAuthorizationError("execution contract scoped requirement shape invalid")
+        if (
+            type(lo) is not int
+            or type(hi) is not int
+            or lo != cursor
+            or not lo < hi <= len(raw)
+            or (lo and raw[lo - 1 : lo] != b"\n")
+            or (hi < len(raw) and raw[hi - 1 : hi] != b"\n")
+            or not isinstance(kind, str)
+            or kind not in {"REQUIRED", "HISTORY", "SCOPE"}
+            or not isinstance(row["reason"], str)
+            or not row["reason"].strip()
+            or hashlib.sha256(raw[lo:hi]).hexdigest() != row["sha256"]
+        ):
+            raise IssueAgentAuthorizationError("execution contract source range is incomplete, stale or invalid")
+        try:
+            text = raw[lo:hi].decode("utf-8", errors="strict")
+        except UnicodeDecodeError as error:
+            raise IssueAgentAuthorizationError("execution contract range splits UTF-8 bytes") from error
+        if kind == "SCOPE":
+            # The active machine scope is bound elsewhere by the existing
+            # one-scope parser and signed authorization, not task prose.
+            if re.fullmatch(r"<!-- hunter-task-scope-v1\n(?:(?!\n-->).)*\n-->\s*", text, flags=re.DOTALL) is None:
+                raise IssueAgentAuthorizationError("execution contract scope range is not exactly active metadata")
+            scope_count += 1
+            try:
+                scope_meta = json.loads(
+                    text.split("\n", 1)[1].rsplit("\n-->", 1)[0], object_pairs_hook=_reject_duplicate_json_keys
+                )
+                allowed = scope_meta["allowed_paths"]
+                if not isinstance(allowed, list) or not all(isinstance(p, str) for p in allowed):
+                    raise ValueError("invalid scope paths")
+                active_scope_paths = set(allowed)
+            except (KeyError, ValueError, TypeError) as error:
+                raise IssueAgentAuthorizationError("execution contract active scope metadata invalid") from error
+        elif kind == "REQUIRED":
+            active.append((lo, hi, text, applies))
+        cursor = hi
+    if cursor != len(raw) or scope_count != 1 or source.count("<!-- hunter-task-scope-v1\n") != 1 or not active:
+        raise IssueAgentAuthorizationError("execution contract source coverage or active scope missing")
+
+    if any(not set(paths) <= active_scope_paths for _, _, _, paths in active):
+        raise IssueAgentAuthorizationError("execution contract requirement names paths outside active scope")
+    editable = contract.get("editable_paths")
+    if editable is not None and (
+        not isinstance(editable, list)
+        or not editable
+        or not all(isinstance(p, str) for p in editable)
+        or len(set(editable)) != len(editable)
+        or not set(editable) <= active_scope_paths
+    ):
+        raise IssueAgentAuthorizationError("execution contract editable paths exceed active scope")
+    # Minimum Necessary Complexity (#532 owner comment 8238412011). Permission
+    # to inspect a path is not a demonstrated reason to edit it. The existing
+    # authenticated REQUIRED ranges already carry exact source bytes, owner
+    # classification and a nonempty reason; proposed editable paths must each
+    # have a positive binding to one such scoped requirement. The owner may
+    # support multiple paths with the same requirement. No second authority or
+    # inferred semantic judgement is introduced.
+    if editable is not None:
+        required_paths = {path for _, _, _, paths in active for path in paths}
+        if not set(editable) <= required_paths:
+            raise IssueAgentAuthorizationError("execution contract editable path lacks owner-classified necessity")
+
+    # Never allow an apparently historical range to erase the existing issue
+    # governing criteria. Include all continuation/sub-detail bytes verbatim
+    # through the next real markdown heading.
+    headings = list(re.finditer(rb"(?m)^[ \t]*(#{1,6})[ \t]+([^\r\n]+)", raw))
+    protected = set()
+    for i, match in enumerate(headings):
+        title = match.group(2).decode("utf-8").strip().strip("#").strip().casefold()
+        if title in {"mission", "acceptance criteria"} or title.startswith("permanent "):
+            if title in {"mission", "acceptance criteria"}:
+                protected.add(title)
+            stop = headings[i + 1].start() if i + 1 < len(headings) else len(raw)
+            position = match.start()
+            for lo, hi, _, paths in active:
+                if not paths and lo <= position < hi:
+                    position = min(stop, hi)
+                if position == stop:
+                    break
+            if position != stop:
+                raise IssueAgentAuthorizationError(
+                    "execution contract omits governing Mission, Acceptance Criteria or permanent policy"
+                )
+    if protected != {"mission", "acceptance criteria"}:
+        raise IssueAgentAuthorizationError("execution contract lacks governing Mission or Acceptance Criteria")
+    projections = []
+    offset = 0
+    for _, _, text, paths in active:
+        data = text.encode("utf-8")
+        projections.append(
+            {"start": offset, "end": offset + len(data), "sha256": hashlib.sha256(data).hexdigest(), "paths": paths}
+        )
+        offset += len(data)
+    return {
+        "source_sha256": sha,
+        "contract_sha256": hashlib.sha256(_canonical_json(contract).encode("utf-8")).hexdigest(),
+        "objective": objective,
+        "required_text": "".join(text for _, _, text, _ in active),
+        "sections": projections,
+        **({"editable_paths": editable} if editable is not None else {}),
+    }
+
+
+def issue_agent_task_text(
+    authorization: IssueAgentAuthorization, *, execution_contract: dict[str, Any] | None = None
+) -> str:
     """Map one authorization to its exact caller task text.
 
     Deterministic and lossless over the three Issue-content fields, emitted as
@@ -948,6 +1203,11 @@ def issue_agent_task_text(authorization: IssueAgentAuthorization) -> str:
         "issue_title": authorization.issue_title,
         "issue_url": authorization.issue_url,
     }
+    if execution_contract is None:
+        execution_contract = resolve_issue_execution_contract(authorization.issue_body)
+    if execution_contract is not None:
+        text["issue_body"] = execution_contract["required_text"]
+        text["execution_contract"] = {key: value for key, value in execution_contract.items() if key != "required_text"}
     if isinstance(authorization, IssueAgentRemediationAuthorization):
         assert authorization.remediation is not None
         if is_validator_recovery(authorization.remediation):
@@ -1022,13 +1282,15 @@ def issue_agent_document_id(authorization: IssueAgentAuthorization) -> str:
     return evidence_document_id(issue_agent_intake_reference(authorization))
 
 
-def issue_agent_task_request(authorization: IssueAgentAuthorization) -> PromptTaskRequest:
+def issue_agent_task_request(
+    authorization: IssueAgentAuthorization, *, execution_contract: dict[str, Any] | None = None
+) -> PromptTaskRequest:
     """Map one authorization deterministically onto exactly one task request."""
     return PromptTaskRequest(
         document_id=issue_agent_document_id(authorization),
         execution_owner_id=authorization.authorization_id,
         task_key=ISSUE_AGENT_TASK_KEY,
-        task_text=issue_agent_task_text(authorization),
+        task_text=issue_agent_task_text(authorization, execution_contract=execution_contract),
     )
 
 
@@ -1520,6 +1782,8 @@ class IssueAgentExecutionConfiguration:
     repository_checkout: Path
     source_handling_verification_key: bytes
     source_handling_operator_root: SourceHandlingOperatorRoot
+    # Supplied only by an authenticated trusted runtime bootstrap, not Issue text or arbitrary environment.
+    runtime_capacity: VerifiedRuntimeCapacity | None = None
 
     @classmethod
     def from_environment(cls, environ: Mapping[str, str] | None = None) -> IssueAgentExecutionConfiguration:
@@ -1669,6 +1933,7 @@ def compose_governed_compilation(
     source_handling_resolver: ProductionSourceHandlingAuthorityResolver,
     clock: Clock,
     engineering_context_authority: EngineeringContextAuthority | None = None,
+    runtime_capacity: VerifiedRuntimeCapacity | None = None,
 ) -> GovernedCompilation:
     """Compose the existing authorities in their canonical order; the single definition of that order.
 
@@ -1680,18 +1945,27 @@ def compose_governed_compilation(
         resolver=source_handling_resolver,
         clock=clock,
     )
+    profiles = ISSUE_AGENT_PROFILE_REGISTRY
+    routes = ISSUE_AGENT_ROUTE_REGISTRY
+    if runtime_capacity is not None:
+        runtime_capacity.require_current(clock.now())
+        profiles = PromptMachineProfileRegistry(
+            (ENGINEERING_REVIEW_FIX_PROFILE, runtime_engineering_profile(runtime_capacity))
+        )
+        routes = PromptTaskRouteRegistry((ENGINEERING_REVIEW_FIX_ROUTE, ENGINEERING_IMPLEMENT_ROUTE), profiles=profiles)
     machine = SmartPromptMachine(
         repository=repository,
-        profiles=ISSUE_AGENT_PROFILE_REGISTRY,
-        routes=ISSUE_AGENT_ROUTE_REGISTRY,
+        profiles=profiles,
+        routes=routes,
         source_handling_resolver=source_handling_resolver,
         clock=clock,
         engineering_context_authority=engineering_context_authority,
+        runtime_capacity=runtime_capacity,
     )
     ingress = GovernedEngineeringTaskIngress(
         machine=machine,
-        routes=ISSUE_AGENT_ROUTE_REGISTRY,
-        profiles=ISSUE_AGENT_PROFILE_REGISTRY,
+        routes=routes,
+        profiles=profiles,
     )
     return GovernedCompilation(boundary, machine, ingress)
 
@@ -1764,6 +2038,8 @@ class GovernedIssueAgentExecutionService:
             engineering_context_authority = EngineeringContextAuthority()
         self._dpm = engineering_context_authority
         if expected_lineage is not None:
+            if "adaptive_plan_sha256" in expected_lineage:
+                raise IssueAgentConfigurationError("adaptive plan requires the native multi-unit executor role")
             required_digests = ("prompt_sha256", "dpm_context_sha256")
             if any(
                 not isinstance(expected_lineage.get(key), str) or not expected_lineage[key] for key in required_digests
@@ -1777,6 +2053,7 @@ class GovernedIssueAgentExecutionService:
             source_handling_resolver=source_handling_resolver,
             clock=self._clock,
             engineering_context_authority=engineering_context_authority,
+            runtime_capacity=configuration.runtime_capacity,
         )
         self._boundary, self._machine, self._ingress = composed.boundary, composed.machine, composed.ingress
 
@@ -1803,6 +2080,11 @@ class GovernedIssueAgentExecutionService:
             )
         source = os.environ if environ is None else environ
         configuration = IssueAgentExecutionConfiguration.from_environment(source)
+        # Offline/reconstruction callers may still use the legacy compiler,
+        # but production dispatch must not silently use its historical byte
+        # profile. The existing Lifecycle verifies the runtime at both roles.
+        if configuration.runtime_capacity is None:
+            raise IssueAgentConfigurationError("production execution requires capacity-bound Lifecycle authorization")
         resolver = build_production_source_handling_resolver(
             configuration,
             provenance_resolver=provenance_resolver,
@@ -1847,6 +2129,11 @@ class GovernedIssueAgentExecutionService:
         target = derive_execution_target(signed)
         reference = issue_agent_intake_reference(authorization)
         document_id = evidence_document_id(reference)
+        resolved_contract = resolve_issue_execution_contract(authorization.issue_body)
+        if resolved_contract is not None and (
+            "editable_paths" in resolved_contract or any(row["paths"] for row in resolved_contract["sections"])
+        ):
+            raise IssueAgentExecutionError("owner scoped delivery requires the native adaptive role")
         request = issue_agent_task_request(authorization)
         if request.document_id != document_id:
             raise IssueAgentExecutionError("Issue task request does not bind the ingested document identity")

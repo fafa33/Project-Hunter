@@ -117,17 +117,23 @@ def test_waiting_propagates_through_candidate_admission_as_pending(monkeypatch: 
     monkeypatch.setattr(core, "verify_code_write_ingress_provenance", lambda *_a: ("success", "ingress ok"))
     monkeypatch.setattr(core, "read_unresolved_review_threads", lambda *_a: ((), None))
     monkeypatch.setattr(core, "verify_pre_ready_hostile_review", lambda *_a: ("success", "reviewed"))
-    monkeypatch.setattr(
-        core,
-        "read_verified_upgrade_status",
-        lambda *_a: ("pending", core.TRUSTED_PROOF_WAITING_DESCRIPTION),
-    )
+    base = "c" * 40
+    proof_reads = []
+    monkeypatch.setattr(core, "_governance_policy_admission", lambda *_a, **_kw: ("success", "policy ok"))
+
+    def read_verified_upgrade_status(*args):
+        proof_reads.append(args)
+        return "pending", core.TRUSTED_PROOF_WAITING_DESCRIPTION
+
+    monkeypatch.setattr(core, "read_verified_upgrade_status", read_verified_upgrade_status)
 
     monkeypatch.setattr(
         core,
         "request_json",
         lambda _repo, _token, method, path, *_a: (
-            {"head": {"sha": HEAD}} if method == "GET" and path.startswith("pulls/") else {}
+            {"head": {"sha": HEAD, "ref": "feature"}, "base": {"ref": "main", "sha": base}}
+            if method == "GET" and path == f"pulls/{PR}"
+            else {}
         ),
     )
     state, description = core.candidate_admission(REPO, "token", HEAD, PR)
@@ -135,6 +141,7 @@ def test_waiting_propagates_through_candidate_admission_as_pending(monkeypatch: 
     assert state == "pending"
     assert state != "success"
     assert description == core.TRUSTED_PROOF_WAITING_DESCRIPTION
+    assert proof_reads == [(REPO, "token", HEAD, PR, base)]
 
 
 # --------------------------------------------------------------------------
@@ -405,44 +412,6 @@ def test_merge_readiness_does_not_duplicate_a_legacy_governance_wait() -> None:
 def test_merge_readiness_still_passes_a_successful_governance_status() -> None:
     """The repair must not turn every governance state into a merge lock."""
     assert readiness.evaluate(_readiness_observation({"id": 99, "state": "success"})).state == "success"
-
-
-def test_candidate_admission_controller_keeps_a_waiting_head_ready(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Pending exact-head proof grants no merge authority but must not disable Ready-only reviewers."""
-    import hunter_candidate_admission as controller
-
-    drafted: list[str] = []
-    monkeypatch.setattr(
-        controller.governance,
-        "read_mergeability",
-        lambda *_a: {
-            "state": "open",
-            "draft": False,
-            "base": {"ref": "main"},
-            "head": {"sha": HEAD},
-            "node_id": "PR_1",
-        },
-    )
-    monkeypatch.setattr(
-        controller.governance,
-        "candidate_admission",
-        lambda *_a: ("pending", core.TRUSTED_PROOF_WAITING_DESCRIPTION),
-    )
-
-    def record_draft(*_args: Any) -> bool:
-        drafted.append("drafted")
-        return True
-
-    monkeypatch.setattr(controller, "convert_to_draft", record_draft)
-
-    result = controller.enforce_candidate_admission(REPO, "token", PR, HEAD)
-    output = capsys.readouterr().out
-
-    assert result == 0
-    assert drafted == []
-    assert "candidate admission is pending" in output
 
 
 def test_m3_superseded_active_attempt_cannot_keep_candidate_waiting(monkeypatch: pytest.MonkeyPatch) -> None:

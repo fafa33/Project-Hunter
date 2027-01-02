@@ -1,26 +1,50 @@
 name: Hunter / Issue Agent Knowledge
+run-name: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Hunter Knowledge Learning' && 'Hunter Knowledge Resolve Native' || 'Hunter Knowledge Canonicalization or Recovery' }}
 
-# Protected code-only Bootstrap for #532 / PR #863. The existing signing
-# role and producer are unchanged, but only the owner-authenticated one-shot
-# exact target may run while legacy lifecycle authority remains suspended.
-# No automatic trigger, general inventory or other PR can reach the Writer.
+# ADR 0039 L1/L3.1: the fast path of the review -> knowledge -> prevention loop. Review events run the
+# existing read-only "Hunter Knowledge Learning" workflow on the PR's merge ref, where the main-only control
+# environment correctly refuses secrets. This workflow therefore runs on trusted main when that workflow
+# completes (and by bounded historical owner dispatch), reads the authenticated
+# reviewer threads for open PRs, and appends each new finding exactly once -- with its deterministic family
+# mapping when one exists -- to the anchored knowledge ledger that DPM overlays before any later task.
+# ADR 0039 L11 (Issue #527): it also publishes the "Hunter Knowledge Receipt" commit status, a
+# transport of the fast-path receipt verdict already derived from that signed ledger append --
+# never an independent proof authority. This workflow itself is still not a required check (not
+# something a PR's own checks wait on completing); Hunter Merge Readiness is the only consumer of
+# the status it publishes, and only once that status exists for the exact head under evaluation.
+# Inert until S6 (MISSING_CONFIGURATION). Repository workflow remains disabled
+# until separate operational authorization. The owner-only exact #863 dispatch
+# preserves the one-shot Bootstrap contract; no manual input can select a ref.
+
 on:
+  # Never write the signed ledger from pull_request_target: GitHub reports its
+  # head_branch/head_sha as the candidate PR, which fails main-only run provenance.
+  # Trusted completions and stale-only recovery use the same signed writer.
+  workflow_run:
+    workflows:
+      - Hunter Knowledge Learning
+      - Hunter Automatic Canonicalization
+      - Hunter / Trusted Preflight Upgrade
+    types:
+      - completed
+  schedule:
+    - cron: "3,18,33,48 * * * *"
   workflow_dispatch:
     inputs:
       pr:
-        description: "Owner-authorized #863 only during protected Bootstrap"
-        required: true
+        description: "Exact #863 Bootstrap or separately bounded historical scope"
+        required: false
         type: number
       expected_head:
-        description: "Exact approved live PR #863 candidate SHA"
-        required: true
+        description: "Exact live PR #863 candidate SHA for owner Bootstrap"
+        required: false
         type: string
       expected_base:
-        description: "Exact approved live PR #863 Base and protected workflow revision"
-        required: true
+        description: "Exact live PR #863 Base and protected workflow revision"
+        required: false
         type: string
       replay_pr737:
-        description: "Historical dispatch is unavailable during Bootstrap"
+        description: "Issue 586 owner-authorized replay of eight pinned PR 737 findings only"
         required: false
         default: false
         type: boolean
@@ -36,14 +60,46 @@ jobs:
   knowledge-ingest:
     name: knowledge-ingest
     if: >-
-      github.ref == 'refs/heads/main' &&
-      github.repository == 'fafa33/Project-Hunter' &&
-      github.event_name == 'workflow_dispatch' &&
-      github.run_attempt == '1' &&
-      github.actor == github.event.repository.owner.login &&
-      github.triggering_actor == github.actor &&
-      inputs.pr == '863' && inputs.replay_pr737 == false &&
-      inputs.expected_head != '' && inputs.expected_base == github.sha
+      github.ref == 'refs/heads/main' && github.repository == 'fafa33/Project-Hunter' && github.run_attempt == '1' &&
+      ((github.event_name == 'workflow_run' && !inputs.pr && !inputs.expected_head && !inputs.expected_base && !inputs.replay_pr737 &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.status == 'completed' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.run_attempt == 1 &&
+        ((github.event.workflow_run.name == 'Hunter Knowledge Learning' &&
+          github.event.workflow_run.path == '.github/workflows/hunter-knowledge-learning.yml' &&
+          github.event.workflow_run.event == 'pull_request_review_comment' &&
+          github.event.workflow_run.pull_requests[0].number > 0 &&
+          github.event.workflow_run.pull_requests[1] == null &&
+          github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id &&
+          github.event.workflow_run.pull_requests[0].base.ref == 'main' &&
+          github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha) ||
+         (github.event.workflow_run.name == 'Hunter / Trusted Preflight Upgrade' &&
+          github.event.workflow_run.path == '.github/workflows/hunter-trusted-preflight-upgrade.yml' &&
+          github.event.workflow_run.event == 'pull_request_target' &&
+          github.event.workflow_run.pull_requests[0].number > 0 &&
+          github.event.workflow_run.pull_requests[1] == null &&
+          github.event.workflow_run.pull_requests[0].base.repo.id == github.event.repository.id &&
+          github.event.workflow_run.pull_requests[0].base.ref == 'main' &&
+          github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha) ||
+         (github.event.workflow_run.name == 'Hunter Automatic Canonicalization' &&
+          github.event.workflow_run.path == '.github/workflows/hunter-canonicalization-auto.yml' &&
+          (github.event.workflow_run.event == 'pull_request' ||
+           github.event.workflow_run.event == 'workflow_dispatch')))) ||
+       (github.event_name == 'schedule' && !inputs.pr && !inputs.expected_head && !inputs.expected_base && !inputs.replay_pr737) ||
+       (github.event_name == 'workflow_dispatch' &&
+        github.repository_owner_id != '' &&
+        github.actor_id == github.repository_owner_id &&
+        github.event.sender.id == github.repository_owner_id &&
+        github.event.repository.owner.id == github.repository_owner_id &&
+        ((inputs.pr == '863' && inputs.replay_pr737 == false &&
+          inputs.expected_head != '' && inputs.expected_base == github.sha) ||
+         (!inputs.expected_head && !inputs.expected_base &&
+          ((inputs.replay_pr737 == true && !inputs.pr) ||
+           (inputs.replay_pr737 == false &&
+            (inputs.pr == '579' || inputs.pr == '581' || inputs.pr == '582' || inputs.pr == '703')))))))
+    outputs:
+      canonicalization_wake: ${{ steps.ingest.outputs.canonicalization_wake }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: hunter-issue-agent-control
@@ -79,11 +135,19 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$BACKFILL_PR" == "863" ]]; then
             [[ "$REPLAY_PR737" == "false" && "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ &&
                "$EXPECTED_BASE" =~ ^[0-9a-f]{40}$ && "$EXPECTED_BASE" == "$GITHUB_SHA" ]] || exit 1
-            python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --pr "$BACKFILL_PR" --expected-head "$EXPECTED_HEAD" --expected-base "$EXPECTED_BASE"
+            exec python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --pr "$BACKFILL_PR" --expected-head "$EXPECTED_HEAD" --expected-base "$EXPECTED_BASE"
+          fi
+          [[ -z "${EXPECTED_HEAD:-}" && -z "${EXPECTED_BASE:-}" ]] || exit 1
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            [[ "$REPLAY_PR737" == "false" && -z "$BACKFILL_PR" ]] || exit 1
+            python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --native-event
+          elif [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then
+            [[ "$REPLAY_PR737" == "false" && -z "$BACKFILL_PR" ]] || exit 1
+            python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --refresh-stale
           elif [[ "$REPLAY_PR737" == "true" ]]; then
             [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -z "$BACKFILL_PR" ]] || exit 1
             python scripts/hunter_issue_agent_lifecycle.py knowledge-ingest --replay-pr737
-          elif [[ -n "$BACKFILL_PR" ]]; then
+          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && -n "$BACKFILL_PR" ]]; then
             [[ "$BACKFILL_PR" =~ ^[1-9][0-9]*$ ]] || exit 1
             case "$BACKFILL_PR" in
               579|581|582)
@@ -95,7 +159,7 @@ jobs:
               *) echo "Unsupported historical PR scope" >&2; exit 1 ;;
             esac
           else
-            echo "No authorized exact Bootstrap target" >&2
+            echo "No bounded historical scope or native completion" >&2
             exit 1
           fi
 
@@ -109,9 +173,10 @@ jobs:
       # fails closed to the bounded scheduled sweep.
       - name: Build authenticated readiness handoff
         id: handoff
-        if: steps.ingest.outputs.affected_pr_numbers != ''
+        if: steps.ingest.outputs.affected_pr_numbers != '' || steps.ingest.outputs.native_target != ''
         env:
           AFFECTED_PR_NUMBERS: ${{ steps.ingest.outputs.affected_pr_numbers }}
+          NATIVE_TARGET: ${{ steps.ingest.outputs.native_target || '' }}
         run: |
           handoff_dir="${RUNNER_TEMP}/hunter-readiness-handoff"
           rm -rf "${handoff_dir}"
@@ -129,6 +194,11 @@ jobs:
             --slurpfile prs "${handoff_dir}/pr_numbers.json" \
             '{schema: $schema, repository: $repository, workflow: $workflow, run_id: $run_id, run_attempt: $run_attempt, head_sha: $head_sha, pr_numbers: $prs[0]}' \
             > "${handoff_dir}/readiness-handoff.json"
+          if [[ -n "${NATIVE_TARGET:-}" ]]; then
+            jq --argjson target "$NATIVE_TARGET" '. + {target: $target}' \
+              "${handoff_dir}/readiness-handoff.json" > "${handoff_dir}/exact.json"
+            mv "${handoff_dir}/exact.json" "${handoff_dir}/readiness-handoff.json"
+          fi
           echo "handoff_ready=true" >> "${GITHUB_OUTPUT}"
 
       - name: Publish authenticated readiness handoff
@@ -139,3 +209,39 @@ jobs:
           path: ${{ runner.temp }}/hunter-readiness-handoff/readiness-handoff.json
           if-no-files-found: error
           retention-days: 1
+
+  # Existing B4-B notification only, after independently verified A2 ingest.
+  # A local hint cannot confer a Writer grant or publication authority.
+  canonicalization-wake:
+    name: canonicalization-wake-${{ github.event.workflow_run.id }}
+    needs: knowledge-ingest
+    if: >-
+      github.event_name == 'workflow_run' &&
+      needs.knowledge-ingest.outputs.canonicalization_wake == 'true' &&
+      github.event.workflow_run.name == 'Hunter Automatic Canonicalization' &&
+      github.event.workflow_run.path == '.github/workflows/hunter-canonicalization-auto.yml' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.run_attempt == 1 &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: [self-hosted, macOS, hunter-reviewer]
+    permissions: {}
+    timeout-minutes: 2
+    steps:
+      - name: Notify existing owner Workspace Authority without credentials
+        env:
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          /usr/bin/python3 - <<'PYWAKE'
+          import os, re, socket
+          parts = [os.environ["SOURCE_RUN"], os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"]]
+          if not all(re.fullmatch(r"[1-9][0-9]{0,17}", p) for p in parts) or parts[2] != "1":
+              raise SystemExit("invalid native wake identity")
+          with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+              client.settimeout(10)
+              client.connect("/Users/Shared/hunter-canonicalization-wake/notify.sock")
+              client.sendall((" ".join(parts) + "\n").encode("ascii"))
+              client.shutdown(socket.SHUT_WR)
+              if client.makefile("rb").readline(32) != b"ACCEPTED\n":
+                  raise SystemExit("owner Authority did not acknowledge durable wake")
+          PYWAKE

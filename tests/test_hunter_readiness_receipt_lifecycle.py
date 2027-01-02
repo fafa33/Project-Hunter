@@ -103,9 +103,39 @@ def test_receipt_renewal_uses_normal_run_only_when_due(monkeypatch):
     assert publish()  # legacy green carried no attributable receipt
 
 
-def test_hosted_codeql_observation_uses_existing_canonical_publisher():
+def test_hosted_codeql_observation_uses_existing_canonical_publisher(monkeypatch):
+    def check(app, identifier, *, head=HEAD, conclusion="success"):
+        return {
+            "id": identifier,
+            "name": "CodeQL",
+            "head_sha": head,
+            "app": {"id": app},
+            "status": "completed",
+            "conclusion": conclusion,
+        }
+
+    native = check(core.codeql_bridge.NATIVE_APP, 1)
+    bridge = check(core.codeql_bridge.ACTIONS_APP, 2)
+    wrong_head = check(core.codeql_bridge.NATIVE_APP, 3, head=BASE)
+    foreign = check(99999, 4)
+    runs = [native, bridge, wrong_head, foreign]
+    monkeypatch.setattr(core, "all_check_runs", lambda *_args, **_kwargs: runs)
     live = core.LiveReadinessObservation(849, {}, HEAD)
-    assert live.codeql_publisher_id == core.codeql_bridge.ACTIONS_APP
+    assert live.codeql_publisher_id is None
+    assert live.required_codeql_runs() == (native,)
+    assert live.codeql_evidence == ("success", "Native CodeQL security policy succeeded")
+
+    # An explicitly pinned native protection cannot fall back to the bridge.
+    runs = [bridge, wrong_head, foreign]
+    pinned = core.LiveReadinessObservation(849, {}, HEAD)
+    pinned.codeql_publisher_id = core.codeql_bridge.NATIVE_APP
+    assert pinned.required_codeql_runs() == ()
+
+    # A native failure must veto even a successful transitional bridge.
+    runs = [check(core.codeql_bridge.NATIVE_APP, 5, conclusion="failure"), bridge]
+    failed = core.LiveReadinessObservation(849, {}, HEAD)
+    failed.codeql_publisher_id = core.codeql_bridge.ACTIONS_APP
+    assert failed.codeql_evidence == ("failure", "Native CodeQL security policy failed")
 
 
 def test_multi_pr_keeps_only_successful_receipt_and_reports_partial_failure(monkeypatch, tmp_path):

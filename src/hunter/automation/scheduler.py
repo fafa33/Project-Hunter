@@ -2,14 +2,48 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from time import sleep
+from typing import Any
 
-from hunter.automation.contracts import ClockFn
+from hunter.automation.contracts import ClockFn, PipelineExecutor
 from hunter.automation.lifecycle import transition
 from hunter.automation.models import AutomationEvent, AutomationJob, AutomationRun, is_due
 from hunter.automation.persistence import run_from_record
 from hunter.automation.runner import AutomationJobRunner
 from hunter.automation.status import AutomationStatus
 from hunter.persistence.models import QueryFilter, QuerySpec
+from hunter.plugins.contracts import PipelineContext
+
+
+def default_pipeline_executor() -> PipelineExecutor:
+    """Compose the existing default only for callers that require it."""
+    from hunter.automation.execution import AutomationPipelineExecutor
+    from hunter.intelligence.engines.developer.engine import DeveloperIntelligenceEngine
+    from hunter.intelligence.engines.macro.engine import MacroIntelligenceEngine
+    from hunter.intelligence.engines.narrative.engine import NarrativeIntelligenceEngine
+    from hunter.intelligence.engines.news.engine import NewsIntelligenceEngine
+    from hunter.intelligence.engines.onchain.engine import OnchainIntelligenceEngine
+    from hunter.intelligence.engines.protocol.engine import ProtocolIntelligenceEngine
+    from hunter.intelligence.engines.social.engine import SocialIntelligenceEngine
+    from hunter.intelligence.engines.whale.engine import WhaleIntelligenceEngine
+
+    def run_pipeline(**kwargs: Any) -> PipelineContext:
+        from hunter.pipeline import PipelineOrchestrator
+
+        return PipelineOrchestrator().run(**kwargs)
+
+    return AutomationPipelineExecutor(
+        pipeline_run=run_pipeline,
+        engine_builders={
+            "macro-intelligence": MacroIntelligenceEngine,
+            "whale-intelligence": WhaleIntelligenceEngine,
+            "developer-intelligence": DeveloperIntelligenceEngine,
+            "protocol-intelligence": ProtocolIntelligenceEngine,
+            "news-intelligence": NewsIntelligenceEngine,
+            "narrative-intelligence": NarrativeIntelligenceEngine,
+            "social-intelligence": SocialIntelligenceEngine,
+            "onchain-intelligence": OnchainIntelligenceEngine,
+        },
+    )
 
 
 class AutomationScheduler:
@@ -22,7 +56,11 @@ class AutomationScheduler:
         clock: ClockFn | None = None,
     ) -> None:
         self.jobs = jobs
-        self.runner = runner or AutomationJobRunner(clock=clock)
+        self.runner = (
+            runner
+            if runner is not None
+            else AutomationJobRunner(pipeline_executor=default_pipeline_executor(), clock=clock)
+        )
         self.clock = clock or (lambda: datetime.now(UTC))
         self.polling_interval_seconds = polling_interval_seconds
         self.events: list[AutomationEvent] = []

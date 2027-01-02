@@ -788,14 +788,13 @@ def test_live_contract_identity_changes_invalidate_receipt_reuse(
 
     current_rulesets = [ruleset_v1]
 
-    def fake_pages(repo, tok, path):
-        return [{"id": 1, "enforcement": "active", "target": "branch"}]
+    def fake_request(*, url, method, headers, data, token, what):
+        assert method == "GET" and token == "token"
+        if "/rulesets?" in url:
+            return [{"id": 1, "enforcement": "active", "target": "branch"}]
+        return {**current_rulesets[0][0], "bypass_actors": []}
 
-    def fake_request(repo, tok, method, path):
-        return current_rulesets[0][0]
-
-    monkeypatch.setattr("hunter_reviewer_collector._pages", fake_pages)
-    monkeypatch.setattr("hunter_governance_review_v2.request_json", fake_request)
+    monkeypatch.setattr("hunter_github_transport.request_rest_json", fake_request)
 
     identity_v1 = receipts.live_contract_identity(root, "fafa33/Project-Hunter", "token")
 
@@ -813,7 +812,7 @@ def test_missing_live_contract_observation_fails_closed_when_required(
     def failing_pages(*args, **kwargs):
         raise RuntimeError("GitHub API unavailable")
 
-    monkeypatch.setattr("hunter_reviewer_collector._pages", failing_pages)
+    monkeypatch.setattr("hunter_github_transport.request_rest_json", failing_pages)
 
     with pytest.raises(receipts.ValidationEvidenceUnavailable, match="unavailable or unverifiable"):
         receipts.live_contract_identity(root, "fafa33/Project-Hunter", "token", require_live=True)
@@ -827,7 +826,7 @@ def test_configured_live_ruleset_outage_fails_closed_without_explicit_require_li
     def unavailable(*_args: Any, **_kwargs: Any) -> Any:
         raise RuntimeError("GitHub rulesets unavailable")
 
-    monkeypatch.setattr("hunter_reviewer_collector._pages", unavailable)
+    monkeypatch.setattr("hunter_github_transport.request_rest_json", unavailable)
     with pytest.raises(receipts.ValidationEvidenceUnavailable, match="unavailable or unverifiable"):
         receipts.live_contract_identity(root, "fafa33/Project-Hunter", "token")
 
@@ -1389,3 +1388,2061 @@ def test_532_shadow_zero_prediction_is_not_successful_sample():
     }
     previous["receipt_digest"] = receipts.incremental_shadow_receipt_digest(previous)
     assert reuse.compare_shadow_observations(plan, current, previous)["sample_eligible"] is False
+
+
+@pytest.mark.parametrize("problem", [None, "failed", "unqualified", "changed", "foreign", "expired", "unverified"])
+def test_532_local_preventive_unit_reuse_refuses_uncertain_or_untrusted_evidence(problem):
+    now = datetime(2026, 12, 28, tzinfo=UTC)
+    manifest = {
+        "qualified": True,
+        "definition": "d" * 64,
+        "environment": "e" * 64,
+        "inputs": [["tests/test_unit.py", "1" * 40]],
+        "argv": ["tests/test_unit.py::test_case"],
+        "collection": ["tests/test_unit.py::test_case"],
+    }
+    prior = {
+        "result": "passed",
+        "source_head": HEAD,
+        "base": "c" * 40,
+        "source_created_at": now.isoformat(),
+        "manifest": manifest,
+        "unit_digest": receipts.preventive_unit_digest(manifest),
+        "cases": [["tests.test_unit", "test_case"]],
+    }
+    current = dict(manifest)
+    if problem == "failed":
+        prior["result"] = "failed"
+    elif problem == "unqualified":
+        current["qualified"] = False
+    elif problem == "changed":
+        current["environment"] = "f" * 64
+    elif problem == "foreign":
+        prior["base"] = FOREIGN_HEAD
+    elif problem == "expired":
+        prior["source_created_at"] = (now - timedelta(days=8)).isoformat()
+    result = reuse.reusable_preventive_unit(
+        current, prior, base="c" * 40, source_verified=problem != "unverified", now=now
+    )
+    assert (result is not None) is (problem is None)
+
+
+def test_532_local_preventive_signed_partial_survives_failure_restart_and_new_head(tmp_path, monkeypatch):
+    """Native Git and SSH signature, not a mocked cache acceptance."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    key = tmp_path / "test-ephemeral-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "test-signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "tests").mkdir()
+    (repo / "tests/test_a.py").write_text("def test_pass(): assert True\n")
+    (repo / "tests/test_b.py").write_text("def test_fail(): assert False\n")
+    (repo / "tests/test_c.py").write_text("def test_changed(): assert True\n")
+    (repo / "unrelated.txt").write_text("before")
+    git("add", ".")
+    git("commit", "-m", "signed base")
+    original = git("rev-parse", "HEAD")
+    (repo / "unrelated.txt").write_text("first")
+    git("add", ".")
+    git("commit", "-m", "signed source")
+    first = git("rev-parse", "HEAD")
+    # HOME and injected config cannot replace the OS account signer policy.
+    import pwd
+    from types import SimpleNamespace
+
+    trusted_home = tmp_path / "trusted-home"
+    trusted_home.mkdir()
+    (trusted_home / ".gitconfig").write_text(
+        f'[gpg]\n    format = ssh\n[gpg "ssh"]\n    allowedSignersFile = {signers}\n'
+        f"[user]\n    signingkey = {key}\n"
+    )
+    with monkeypatch.context() as patch:
+        patch.setattr(pwd, "getpwuid", lambda _: SimpleNamespace(pw_dir=str(trusted_home)))
+        patch.setenv("HOME", str(repo))
+        patch.setenv("GIT_CONFIG_GLOBAL", str(repo / "forged-config"))
+        patch.setenv("GITHUB_ACTIONS", "true")
+        assert receipts.preventive_signer(repo, first) is None
+        patch.delenv("GITHUB_ACTIONS", raising=False)
+        assert receipts.preventive_signer(repo, first) == signer
+    manifest = {"qualified": True, "environment": "fixed", "collection": ["tests/test_a.py::test_pass"]}
+    cases = [["tests.test_a", "test_pass"]]
+    run = reuse.LocalPreventiveRun(repo, original, first, signer, "definition", "environment")
+    run.remember("tests/test_a.py", manifest, cases, passed=True)
+    run.remember("tests/test_b.py", manifest, [], passed=False)
+    run.remember("tests/test_c.py", manifest, cases, passed=True)
+    assert run.seal("blocked")
+    package = receipts.load_preventive_checkpoint(repo, signer)
+    assert package["current"]["state"] == "blocked"
+    assert package["units"]["tests/test_a.py"]["result"] == "passed"
+    assert package["units"]["tests/test_b.py"]["result"] == "failed"
+    (repo / "tests/test_b.py").write_text("def test_fail(): assert True\n")
+    (repo / "tests/test_c.py").write_text("def test_changed(): assert 1 == 1\n")
+    git("add", "tests/test_b.py", "tests/test_c.py")
+    git("commit", "-m", "signed correction")
+    second = git("rev-parse", "HEAD")
+    resumed = reuse.LocalPreventiveRun(repo, original, second, signer, "definition", "environment")
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    snap = _capture_dependency_snapshot(repo)
+    prepared = (snap, _prepared_graph(snap))
+    affected, ambiguous = impact._local_preventive_delta(repo, prepared, first, second)
+    assert not ambiguous and affected == {"tests/test_b.py", "tests/test_c.py"}
+    resumed.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, second)
+    prior = resumed.reuse("tests/test_a.py", manifest)
+    assert prior is not None and prior["source_head"] == first
+    assert resumed.reuse("tests/test_b.py", manifest) is None
+    assert resumed.reuse("tests/test_c.py", manifest) is None
+    assert resumed.reuse("tests/test_unrun.py", manifest) is None
+    assert resumed.reuse("tests/test_a.py", {**manifest, "environment": "changed"}) is None
+    resumed.remember_reuse("tests/test_a.py", prior)
+    resumed.remember("tests/test_b.py", manifest, cases, passed=True)
+    assert resumed.seal("passed")
+    combined = receipts.load_preventive_checkpoint(repo, signer)
+    assert combined["current"]["head"] == second
+    assert combined["current"]["units"]["tests/test_a.py"]["outcome"] == "reused"
+    assert combined["current"]["units"]["tests/test_b.py"]["outcome"] == "executed"
+    # Same package with a broken signature does not survive re-open.
+    path = receipts.preventive_checkpoint_path(repo)
+    import base64
+    import json
+
+    envelope = json.loads(path.read_bytes())
+    envelope["signature"] = base64.b64encode(b"forged").decode()
+    path.write_text(json.dumps(envelope))
+    assert receipts.load_preventive_checkpoint(repo, signer) is None
+    with monkeypatch.context() as patch:
+        patch.setenv("GIT_DIR", str(tmp_path / "fake.git"))
+        patch.setenv("GIT_CONFIG_COUNT", "1")
+        patch.setenv("GIT_CONFIG_KEY_0", "gpg.format")
+        patch.setenv("GIT_CONFIG_VALUE_0", "openpgp")
+        assert receipts._run_preventive_git(repo, "rev-parse", "HEAD") == second
+        patch.setattr(receipts, "store_preventive_checkpoint", lambda *args: False)
+        assert not resumed.remember("tests/test_new.py", manifest, cases, passed=True)
+        assert "tests/test_new.py" not in resumed.units and "tests/test_new.py" not in resumed.current
+
+
+def test_532_local_preventive_requires_exact_collection():
+    import hunter_ci_impact as impact
+
+    collected = ["tests/test_unit.py::test_a[1]", "tests/test_unit.py::test_a[2]"]
+    assert impact._checkpoint_matches_collection(
+        [["tests.test_unit", "test_a[1]"], ["tests.test_unit", "test_a[2]"]], collected
+    )
+    assert not impact._checkpoint_matches_collection([["tests.test_unit", "test_a[1]"]], collected)
+    assert not impact._checkpoint_matches_collection(
+        [["tests.test_unit", "test_a[1]"], ["tests.test_unit", "test_a[1]"]], collected
+    )
+    # Actual native receipt false refusal: opaque parameter IDs may contain
+    # colons that are neither class qualifiers nor the JUnit separator.
+    name = r"test_a_code_outside_the_failed_vocabulary_is_never_echoed[EXECUTION_NOT_COMPLETED\n::warning::x]"
+    native = f"tests/test_unit.py::{name}"
+    assert impact._checkpoint_matches_collection([["tests.test_unit", name]], [native])
+    assert impact._junit_case_identity(f"tests.test_unit::{name}") == ("tests.test_unit", name)
+    assert impact._junit_selector_identity(f"tests/test_unit.py::TestContract::{name}") == (
+        "tests.test_unit.TestContract",
+        name,
+    )
+    assert not impact._checkpoint_matches_collection([["tests.test_unit", name + "different"]], [native])
+
+
+def test_532_environment_fast_witness_rejects_restored_mtime(tmp_path, monkeypatch):
+    """Signed prior byte digest is reused only while OS file identity is stable."""
+    import os
+
+    path = tmp_path / "installed.py"
+    path.write_text("before")
+
+    def inventory(env, root):
+        stamp = receipts._preventive_file_stamp(path)
+        return (
+            receipts.preventive_unit_digest({"stamp": stamp}),
+            {path: stamp},
+            True,
+            receipts.preventive_unit_digest({"mode": stamp[2]}),
+        )
+
+    monkeypatch.setattr(receipts, "_preventive_environment_inventory", inventory)
+    first = receipts.preventive_environment_snapshot({})
+    before = path.stat()
+    assert receipts.preventive_environment_snapshot({}, previous=first) == first
+    path.write_text("after!")
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    second = receipts.preventive_environment_snapshot({}, previous=first)
+    assert path.stat().st_mtime_ns == before.st_mtime_ns
+    assert path.stat().st_size == before.st_size
+    assert second["stat"] != first["stat"] and second["bytes"] != first["bytes"]
+    assert second["identity"] != first["identity"]
+
+
+def test_532_environment_semantic_witness_rehashes_metadata_and_preserves_equivalent_context(tmp_path, monkeypatch):
+    """Stat is a revalidation trigger, not interchangeable with execution semantics."""
+    import os
+
+    path = tmp_path / "installed.py"
+    path.write_text("before")
+
+    def inventory(env, root):
+        stamp = receipts._preventive_file_stamp(path)
+        return (
+            receipts.preventive_unit_digest({"stamp": stamp, "env": sorted(env.items())}),
+            {path: stamp},
+            True,
+            receipts.preventive_unit_digest({"mode": stamp[2], "env": sorted(env.items())}),
+        )
+
+    monkeypatch.setattr(receipts, "_preventive_environment_inventory", inventory)
+    first = receipts.preventive_environment_snapshot({"LANG": "C"})
+    prior = path.stat()
+    legacy = {key: first[key] for key in ("stat", "bytes", "identity", "git_safe")}
+    bridge = receipts.preventive_environment_snapshot({"LANG": "C"}, previous=legacy)
+    assert bridge["identity"] == first["identity"] and bridge["semantic"] == first["semantic"]
+    os.utime(path, ns=(prior.st_atime_ns, prior.st_mtime_ns + 1_000_000_000))
+    unsealed = receipts.preventive_environment_snapshot({"LANG": "C"}, previous=first)
+    assert unsealed["identity"] != first["identity"]
+    assert receipts.preventive_environment_snapshot({"LANG": "C"}, previous=legacy)["identity"] != first["identity"]
+    # Only the existing terminal seal of the authenticated previous native
+    # run may attest stability; this is a fixture of that signed state.
+    sealed = {**first, "terminal_stable": "yes"}
+    touched = receipts.preventive_environment_snapshot({"LANG": "C"}, previous=sealed)
+    assert touched["stat"] != first["stat"] and touched["bytes"] == first["bytes"]
+    assert touched["identity"] == first["identity"] and touched["terminal_stable"] == "no"
+    changed_env = receipts.preventive_environment_snapshot({"LANG": "it_IT.UTF-8"}, previous=touched)
+    assert changed_env["identity"] != touched["identity"]
+    os.chmod(path, 0o700)
+    changed_mode = receipts.preventive_environment_snapshot({"LANG": "C"}, previous=touched)
+    assert changed_mode["identity"] != touched["identity"]
+    path.write_text("after!")
+    os.utime(path, ns=(prior.st_atime_ns, prior.st_mtime_ns))
+    changed_bytes = receipts.preventive_environment_snapshot({"LANG": "C"}, previous=changed_mode)
+    assert changed_bytes["bytes"] != first["bytes"] and changed_bytes["identity"] != first["identity"]
+
+
+def test_532_verified_collection_reuse_requires_fresh_exact_nodes(tmp_path):
+    import hunter_ci_impact as impact
+
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    first = "tests/test_a.py::test_a"
+    second = "tests/test_b.py::test_b"
+    (tests / "test_a.py").write_text("import pytest\n@pytest.mark.parametrize('x',[1,2])\ndef test_a(x): assert x\n")
+    (tests / "test_b.py").write_text("def test_b(): assert True\n")
+    summary, counts, nodes = impact._collect_selected_batches(
+        tmp_path, (first, second), impact.preventive_environment(), focused_files=(), focused_nodes=()
+    )
+    assert summary["state"] == "collectable_not_executed" and counts["tests/test_a.py"] == 2
+    assert not impact._checkpoint_matches_collection([["tests.test_a", "test_a[1]"]], nodes["tests/test_a.py"])
+
+
+def test_532_local_checkpoint_resume_keeps_hosted_independent(monkeypatch, tmp_path):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    assert reuse.LocalPreventiveRun.open(tmp_path, HEAD, HEAD, {}) is None
+
+
+def test_532_local_package_unknown_is_scoped_to_its_consumers(tmp_path):
+    """A dynamic consumer stays unproven, not every unrelated static package."""
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "commit.gpgsign", "false")
+    (repo / "src").mkdir()
+    (repo / "tests").mkdir()
+    (repo / "src/core.py").write_text("value = 1\n")
+    (repo / "src/dynamic.py").write_text(
+        "from core import value\nimport importlib\ndef load(name): return importlib.import_module(name)\n"
+    )
+    (repo / "src/other.py").write_text("value = 3\n")
+    (repo / "tests/test_affected.py").write_text("from core import value\ndef test_value(): assert value\n")
+    (repo / "tests/test_uncertain.py").write_text("from dynamic import load\ndef test_dynamic(): assert load\n")
+    (repo / "tests/test_independent.py").write_text("from other import value\ndef test_other(): assert value\n")
+    git("add", ".")
+    git("commit", "-m", "source")
+    source = git("rev-parse", "HEAD")
+    (repo / "src/core.py").write_text("value = 2\n")
+    git("add", "src/core.py")
+    git("commit", "-m", "limited correction")
+    head = git("rev-parse", "HEAD")
+    snapshot = _capture_dependency_snapshot(repo)
+    prepared = (snapshot, _prepared_graph(snapshot))
+    affected, global_unknown = impact._local_preventive_delta(repo, prepared, source, head)
+    assert not global_unknown
+    assert {"tests/test_affected.py", "tests/test_uncertain.py"} <= affected
+    assert "tests/test_independent.py" not in affected
+
+
+def test_532_native_definition_separates_full_proof_consumers(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    (repo / "scripts").mkdir(parents=True)
+    receipt = repo / "scripts/hunter_validation_receipt.py"
+    reuse_file = repo / "scripts/hunter_validation_reuse.py"
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "commit.gpgsign", "false")
+    monkeypatch.setattr(
+        receipts,
+        "DEFINITION_PATHS",
+        (
+            "scripts/hunter_validation_receipt.py",
+            "scripts/hunter_validation_reuse.py",
+        ),
+    )
+    old_receipt = (
+        "from __future__ import annotations\nimport re\n"
+        "def live_contract_identity(root): return 'old'\n"
+        "def current_identity(root): return live_contract_identity(root)\n"
+        "def record(root): return current_identity(root)\n"
+        "def preventive_signer(root, head):\n"
+        "    def record(): return 'native'\n"
+        "    return record()\n"
+    )
+    old_reuse = (
+        "REVIEW_METADATA_PATHS = frozenset({'.hunter/pre-ready-hostile-review.json'})\n"
+        "def compute_tested_tree_digest(root, head_sha): return head_sha in REVIEW_METADATA_PATHS\n"
+        "def verify_equivalence(root, head_sha): return compute_tested_tree_digest(root, head_sha)\n"
+        "class LocalPreventiveRun:\n    def remember(self): return True\n"
+    )
+    receipt.write_text(old_receipt)
+    reuse_file.write_text(old_reuse)
+    git("add", ".")
+    git("commit", "-m", "signed-definition source")
+    source = git("rev-parse", "HEAD")
+    definition = receipts.definition_identity(repo)
+    updated_receipt = old_receipt.replace(
+        "def live_contract_identity(root): return 'old'",
+        "_REMOTE_OWNER_REPO = re.compile('^repo$')\n"
+        "def repository_from_remotes(root=None): return _REMOTE_OWNER_REPO.match(root)\n"
+        "def live_contract_identity(root): return repository_from_remotes(root)",
+    )
+    updated_reuse = old_reuse.replace(
+        "REVIEW_METADATA_PATHS = frozenset({'.hunter/pre-ready-hostile-review.json'})\n", ""
+    ).replace("head_sha in REVIEW_METADATA_PATHS", "head_sha == '.hunter/pre-ready-hostile-review.json'")
+    receipt.write_text(updated_receipt)
+    reuse_file.write_text(updated_reuse)
+    git("add", ".")
+    git("commit", "-m", "full receipt contract only")
+    head = git("rev-parse", "HEAD")
+    assert receipts.definition_identity(repo) != definition
+    assert receipts.local_preventive_definition_compatible(repo, source, head, definition)
+    assert not receipts.local_preventive_definition_compatible(repo, source, head, "0" * 64)
+
+    receipt.write_text(updated_receipt.replace("return 'native'", "return current_identity(root)"))
+    git("add", ".")
+    git("commit", "-m", "native consumer indirectly reaches full receipt")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+    receipt.write_text(updated_receipt.replace("return 'native'", "return live_contract_identity(root)"))
+    git("add", ".")
+    git("commit", "-m", "native consumer reaches full receipt")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+    receipt.write_text(
+        updated_receipt.replace(
+            "return repository_from_remotes(root)", "globals()['native'] = None; return repository_from_remotes(root)"
+        )
+    )
+    git("add", ".")
+    git("commit", "-m", "opaque global state mutation")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+    receipt.write_text(updated_receipt.replace("re.compile('^repo$')", "load_mutable_state()"))
+    git("add", ".")
+    git("commit", "-m", "unproven initialization")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+    receipt.write_text(updated_receipt)
+    reuse_file.write_text(updated_reuse.replace("return True", "return compute_tested_tree_digest('', '')"))
+    git("add", ".")
+    git("commit", "-m", "native consumer reaches tested tree")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+
+def test_532_local_definition_compatibility_requires_unchanged_execution_and_exact_source(tmp_path, monkeypatch):
+    """Selection-only changes can preserve local execution evidence, never hosted proof."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "scripts").mkdir()
+    path = repo / "scripts/hunter_ci_impact.py"
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "commit.gpgsign", "false")
+    monkeypatch.setattr(receipts, "DEFINITION_PATHS", ("scripts/hunter_ci_impact.py",))
+    path.write_text("def _local_preventive_delta(): return True\ndef _execute_selector_batch(): return 1\n")
+    git("add", ".")
+    git("commit", "-m", "source")
+    source = git("rev-parse", "HEAD")
+    definition = receipts.definition_identity(repo)
+    path.write_text("def _local_preventive_delta(): return False\ndef _execute_selector_batch(): return 1\n")
+    git("add", ".")
+    git("commit", "-m", "selection change")
+    head = git("rev-parse", "HEAD")
+    assert receipts.definition_identity(repo) != definition
+    assert receipts.local_preventive_definition_compatible(repo, source, head, definition)
+    assert not receipts.local_preventive_definition_compatible(repo, source, head, "0" * 64)
+    path.write_text("def _local_preventive_delta(): return False\ndef _execute_selector_batch(): return 0\n")
+    git("add", ".")
+    git("commit", "-m", "execution change")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+    path.write_text(
+        "@alter_executor()\ndef _local_preventive_delta(): return False\ndef _execute_selector_batch(): return 1\n"
+    )
+    git("add", ".")
+    git("commit", "-m", "selection definition side effect")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+    # Forwarding the exact authenticated Base is a selection-only change;
+    # neither an arbitrary caller value nor a changed test-body executor is
+    # equivalent to the original definition.
+    source_code = (
+        "from __future__ import annotations\n"
+        "def _local_preventive_delta(): return True\n"
+        "def execute_obligations(incremental): return _local_preventive_delta()\n"
+        "def _execute_selector_batch(): return 1\n"
+    )
+    path.write_text(source_code)
+    git("add", ".")
+    git("commit", "-m", "exact before-Base definition")
+    source = git("rev-parse", "HEAD")
+    definition = receipts.definition_identity(repo)
+    updated = source_code.replace(
+        "def _local_preventive_delta():", "def _local_preventive_delta(*, trusted_base=None):"
+    ).replace("return _local_preventive_delta()", "return _local_preventive_delta(trusted_base=incremental.base)")
+    path.write_text(updated)
+    git("add", ".")
+    git("commit", "-m", "forward authenticated Base")
+    assert receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+    path.write_text(updated.replace("trusted_base=incremental.base", "trusted_base=incremental.head"))
+    git("add", ".")
+    git("commit", "-m", "substituted untrusted Base")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+    # Structural planning reachability, including a new literal default, is
+    # not a native body revision. No helper-name exemption is needed.
+    before = (
+        "from __future__ import annotations\n"
+        "def fixture_scope(): return True\n"
+        "def _local_preventive_manifests(): return fixture_scope()\n"
+        "def _execute_selector_batch(): return 1\n"
+    )
+    path.write_text(before)
+    git("add", ".")
+    git("commit", "-m", "signed structure before planning growth")
+    source = git("rev-parse", "HEAD")
+    definition = receipts.definition_identity(repo)
+    after = before.replace("fixture_scope():", "fixture_scope(*, shared=False):").replace(
+        "return fixture_scope()", "return fixture_scope(shared=True)"
+    )
+    path.write_text(after)
+    git("add", ".")
+    git("commit", "-m", "planning-only structural correction")
+    assert receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+    path.write_text(after.replace("return True", "globals()['executor'] = None; return True"))
+    git("add", ".")
+    git("commit", "-m", "attempted executor mutation in planner")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+    path.write_text(after.replace("return 1", "return 2"))
+    git("add", ".")
+    git("commit", "-m", "actual invocation changed")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+    # An opaque-partition refinement may evolve structurally without revoking
+    # identical body execution. It is not a trusted helper-name exemption.
+    before = (
+        "from __future__ import annotations\n"
+        "def _refine_opaque_functional_partitions(): return (1,)\n"
+        "def _local_preventive_manifests(): return _refine_opaque_functional_partitions()\n"
+        "def _execute_selector_batch(): return 1\n"
+    )
+    path.write_text(before)
+    git("add", ".")
+    git("commit", "-m", "signed opaque refinement definition")
+    source = git("rev-parse", "HEAD")
+    definition = receipts.definition_identity(repo)
+    after = before.replace("return (1,)", "return (1, 2)")
+    path.write_text(after)
+    git("add", ".")
+    git("commit", "-m", "changed only independent plan partition")
+    assert receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+    path.write_text(
+        after.replace(
+            "def _execute_selector_batch(): return 1",
+            "def _execute_selector_batch(): return _refine_opaque_functional_partitions()",
+        )
+    )
+    git("add", ".")
+    git("commit", "-m", "execution consumes changed partition helper")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+    path.write_text(after.replace("return (1, 2)", "globals()['executor'] = None; return (1, 2)"))
+    git("add", ".")
+    git("commit", "-m", "partition helper mutates native execution")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+
+def test_532_local_signed_package_survives_proven_selection_definition_migration(tmp_path, monkeypatch):
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "scripts").mkdir()
+    (repo / "tests").mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "tests/test_independent.py").write_text("def test_one(): assert True\n")
+    path = repo / "scripts/hunter_ci_impact.py"
+    path.write_text("def _local_preventive_delta(): return True\ndef _execute_selector_batch(): return 1\n")
+    key = tmp_path / "fixture-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    monkeypatch.setattr(receipts, "DEFINITION_PATHS", ("scripts/hunter_ci_impact.py",))
+    git("add", ".")
+    git("commit", "-m", "signed source")
+    source = git("rev-parse", "HEAD")
+    definition = receipts.definition_identity(repo)
+    manifest = {
+        "qualified": True,
+        "definition": definition,
+        "environment": "fixed",
+        "collection": ["tests/test_independent.py::test_one"],
+    }
+    run = reuse.LocalPreventiveRun(repo, source, source, signer, definition, "fixed")
+    assert run.remember("tests/test_independent.py", manifest, [["tests.test_independent", "test_one"]], passed=True)
+    path.write_text("def _local_preventive_delta(): return False\ndef _execute_selector_batch(): return 1\n")
+    git("add", ".")
+    git("commit", "-m", "signed selection correction")
+    head = git("rev-parse", "HEAD")
+    new_definition = receipts.definition_identity(repo)
+    resumed = reuse.LocalPreventiveRun(repo, source, head, signer, new_definition, "fixed")
+    snap = _capture_dependency_snapshot(repo)
+    prepared = (snap, _prepared_graph(snap))
+    resumed.delta_resolver = lambda old: impact._local_preventive_delta(
+        repo, prepared, old, head, definition_gate=resumed.definition_compatible_source
+    )
+    prior = resumed.reuse("tests/test_independent.py", {**manifest, "definition": new_definition})
+    assert prior is not None
+    assert prior["source_head"] == source and prior["manifest"]["definition"] == definition
+    assert (
+        resumed.reuse("tests/test_independent.py", {**manifest, "definition": new_definition, "environment": "wrong"})
+        is None
+    )
+
+    path.write_text("def _local_preventive_delta(): return False\ndef _execute_selector_batch(): return 0\n")
+    git("add", ".")
+    git("commit", "-m", "actual body executor changed")
+    changed = git("rev-parse", "HEAD")
+    changed_definition = receipts.definition_identity(repo)
+    rejected = reuse.LocalPreventiveRun(repo, source, changed, signer, changed_definition, "fixed")
+    changed_snapshot = _capture_dependency_snapshot(repo)
+    changed_prepared = (changed_snapshot, _prepared_graph(changed_snapshot))
+    rejected.delta_resolver = lambda old: impact._local_preventive_delta(
+        repo, changed_prepared, old, changed, definition_gate=rejected.definition_compatible_source
+    )
+    assert rejected.reuse("tests/test_independent.py", {**manifest, "definition": changed_definition}) is None
+
+
+def test_532_checkpoint_storage_recovers_large_repeated_plan_without_raising_bounds(tmp_path, monkeypatch):
+    import base64
+    import hashlib
+    import json
+    import lzma
+    import zlib
+
+    key = tmp_path / "fixture-storage-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+    # The same immutable native inventory appears in separated parts of a
+    # checkpoint, beyond the legacy compression window. No actual test bodies.
+    inventory = [hashlib.sha256(str(i).encode()).hexdigest() for i in range(1600)]
+    document = {
+        "schema": receipts.PREVENTIVE_CHECKPOINT_SCHEMA,
+        "trusted_proof": False,
+        "units": {},
+        "current": {"plan": {"inventory": inventory}},
+        "plans": {"prior": {"inventory": inventory}},
+    }
+    data = receipts._preventive_bytes(document)
+    fast = len(base64.b64encode(lzma.compress(data, preset=3)))
+    tight = len(base64.b64encode(lzma.compress(data, preset=6))) + 1024
+    assert len(base64.b64encode(zlib.compress(data))) > fast > tight
+    monkeypatch.setattr(receipts, "_PREVENTIVE_WIRE_LIMIT", tight)
+    path = receipts.preventive_checkpoint_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    # Authentic legacy XZ evidence remains readable, including the bounded
+    # fallback used before the structurally growing signed root.
+    legacy = receipts._preventive_bytes(
+        {
+            "payload": base64.b64encode(lzma.compress(data, preset=6)).decode(),
+            "signature": base64.b64encode(signer.sign(data)).decode(),
+        }
+    )
+    path.write_bytes(legacy)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == document
+    envelope = json.loads(legacy)
+    encoded = base64.b64decode(envelope["payload"])
+    envelope["payload"] = base64.b64encode(encoded + lzma.compress(b"extra")).decode()
+    path.write_text(json.dumps(envelope))
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
+    path.write_bytes(legacy)
+    with monkeypatch.context() as legacy_bound:
+        legacy_bound.setattr(receipts, "_PREVENTIVE_RAW_LIMIT", len(data) - 1)
+        assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
+    assert receipts.store_preventive_checkpoint(tmp_path, document, signer)
+    legacy_digest = hashlib.sha256(legacy).hexdigest()
+    assert receipts.recover_preventive_checkpoint(tmp_path, signer, legacy_digest) == (
+        document,
+        None,
+    )
+    generation = path.read_bytes()
+    generation_digest = hashlib.sha256(generation).hexdigest()
+    # Natural growth beyond both whole-document bounds is allowed; each
+    # content-addressed page and signed root is independently bounded.
+    monkeypatch.setattr(receipts, "_PREVENTIVE_RAW_LIMIT", len(data) - 1)
+    grown = {
+        **document,
+        "plans": {str(i): {"inventory": inventory[i:] + inventory[:i]} for i in range(7)},
+    }
+    assert len(receipts._preventive_bytes(grown)) > receipts._PREVENTIVE_RAW_LIMIT
+    assert receipts.store_preventive_checkpoint(tmp_path, grown, signer)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == grown
+    assert receipts.recover_preventive_checkpoint(tmp_path, signer, generation_digest) == (document, legacy_digest)
+    current = path.read_bytes()
+    raw_root = receipts._preventive_decode_envelope(current, signer)
+    objects = path.parent / "preventive.objects"
+    assert len(current) <= tight and all(item.stat().st_size <= tight for item in objects.iterdir())
+    page = objects / raw_root["root"]
+    original = page.read_bytes()
+    page.write_bytes(original + b"bad")
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
+    page.write_bytes(original)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == grown
+    page.unlink()
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
+    page.symlink_to(path)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
+    page.unlink()
+    page.write_bytes(original)
+    path.write_text("{}")
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
+    assert receipts.recover_preventive_checkpoint(tmp_path, signer, generation_digest) == (document, legacy_digest)
+    path.write_bytes(current)
+    # Independent recovery and atomic refusal preserve every earlier root.
+    too_large = {**grown, "oversized_individual_value": "x" * (tight + 1)}
+    assert not receipts.store_preventive_checkpoint(tmp_path, too_large, signer)
+    assert path.read_bytes() == current
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == grown
+    # Native writer authenticates once and updates just changed records and
+    # bounded reference pages; unchanged large prior generations never serialize again.
+    before, writer = receipts.open_preventive_checkpoint(tmp_path, signer)
+    assert before == grown
+    one = {
+        **grown,
+        "units": {"a": {"result": "passed"}},
+        "current": {**grown["current"], "units": {"a": {"outcome": "executed"}}},
+    }
+    assert receipts.store_preventive_checkpoint(tmp_path, one, signer, writer, {"a"}, {"a"}, False)
+    first_root = hashlib.sha256(path.read_bytes()).hexdigest()
+    two = {
+        **one,
+        "units": {**one["units"], "b": {"result": "passed"}},
+        "current": {**one["current"], "units": {**one["current"]["units"], "b": {"outcome": "executed"}}},
+    }
+    canonical = receipts._preventive_bytes
+    observed = []
+
+    def measured(value):
+        data = canonical(value)
+        observed.append(len(data))
+        return data
+
+    with monkeypatch.context() as hot:
+        hot.setattr(receipts, "_preventive_bytes", measured)
+        assert receipts.store_preventive_checkpoint(tmp_path, two, signer, writer, {"b"}, {"b"}, False)
+    assert sum(observed) < len(data)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == two
+    assert receipts.recover_preventive_checkpoint(tmp_path, signer, first_root)[0] == one
+    # Terminal validation cannot rely on stale in-memory index trust or a
+    # forgotten dirty key; old signed root remains independently recoverable.
+    terminal_root = path.read_bytes()
+    omitted = {**two, "units": {**two["units"], "c": {"result": "passed"}}}
+    assert not receipts.store_preventive_checkpoint(tmp_path, omitted, signer, writer, set(), set(), True)
+    assert path.read_bytes() == terminal_root
+    immutable = objects / writer.fields["plans"]
+    valid_page = immutable.read_bytes()
+    immutable.write_bytes(valid_page + b"bad")
+    assert not receipts.store_preventive_checkpoint(tmp_path, two, signer, writer, set(), set(), True)
+    assert path.read_bytes() == terminal_root
+    immutable.write_bytes(valid_page)
+    assert receipts.store_preventive_checkpoint(tmp_path, two, signer, writer, set(), set(), True)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == two
+
+
+def test_532_packed_checkpoint_preserves_shared_native_plan_arrays(tmp_path, monkeypatch):
+    import base64
+    import hashlib
+    import json
+    import lzma
+
+    key = tmp_path / "fixture-packed-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+    native = [
+        "tests/test_native.py::test_case[" + hashlib.sha256(str(i).encode()).hexdigest() + "]" for i in range(100)
+    ]
+
+    def plan(head):
+        return {
+            "head": head,
+            "input_table": [["src/a.py", "100644 blob " + "a" * 40]],
+            "order": ["package"],
+            "packages": {
+                "package": {
+                    "tests": list(native),
+                    "argv": list(native),
+                    "functional_contracts": [],
+                    "input_indices": [0],
+                }
+            },
+        }
+
+    document = {
+        "schema": receipts.PREVENTIVE_CHECKPOINT_SCHEMA,
+        "trusted_proof": False,
+        "units": {},
+        "current": {"plan": plan("new")},
+        "plans": {"one": plan("one"), "two": plan("two")},
+    }
+    packed = receipts._pack_preventive_document(document)
+    expanded = receipts._preventive_bytes(document)
+    bound = max(len(packed), len(receipts._preventive_bytes(document["current"]["plan"]))) + 100
+    assert len(expanded) > bound
+    monkeypatch.setattr(receipts, "_PREVENTIVE_RAW_LIMIT", bound)
+    # Preserve the old packed signed transport as an independent recovery
+    # generation while exercising the same hostile legacy reader.
+    path = receipts.preventive_checkpoint_path(tmp_path)
+    path.parent.mkdir(parents=True)
+    original = receipts._preventive_bytes(
+        {
+            "payload": base64.b64encode(lzma.compress(packed)).decode(),
+            "signature": base64.b64encode(signer.sign(packed)).decode(),
+        }
+    )
+    path.write_bytes(original)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == document
+    forged = json.loads(packed)
+    forged["document"]["current"]["plan"]["order"] = len(forged["pool"])
+    payload = receipts._preventive_bytes(forged)
+    signature = signer.sign(payload)
+    path.write_bytes(
+        receipts._preventive_bytes(
+            {
+                "payload": base64.b64encode(lzma.compress(payload)).decode(),
+                "signature": base64.b64encode(signature).decode(),
+            }
+        )
+    )
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) is None
+    path.write_bytes(original)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == document
+    digest = hashlib.sha256(original).hexdigest()
+    assert receipts.store_preventive_checkpoint(tmp_path, document, signer)
+    assert receipts.load_preventive_checkpoint(tmp_path, signer) == document
+    assert receipts.recover_preventive_checkpoint(tmp_path, signer, digest) == (
+        document,
+        None,
+    )
+
+
+def test_532_local_package_plan_is_signed_before_execution_and_complete_on_seal(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "tests").mkdir()
+    for name in ("a", "b"):
+        (repo / f"tests/test_{name}.py").write_text(f"def test_{name}(): assert True\n")
+    key = tmp_path / "fixture-plan-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("add", ".")
+    git("commit", "-m", "signed plan candidate")
+    head = git("rev-parse", "HEAD")
+    run = reuse.LocalPreventiveRun(repo, head, head, signer, "definition", "environment")
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    files = ("tests/test_a.py", "tests/test_b.py")
+    collection = {file: (f"{file}::test_{name}",) for file, name in zip(files, ("a", "b"), strict=True)}
+    obligations = [
+        {"id": f"PO-{name}", "families": [f"DFF-{name}"], "selectors": collection[file], "consumer_selectors": []}
+        for file, name in zip(files, ("a", "b"), strict=True)
+    ]
+    snapshot = _capture_dependency_snapshot(repo)
+    manifests = impact._local_preventive_manifests(
+        repo,
+        (snapshot, _prepared_graph(snapshot)),
+        run,
+        tuple(node for nodes in collection.values() for node in nodes),
+        files,
+        (),
+        collection,
+        obligations,
+    )
+    signed = receipts.load_preventive_checkpoint(repo, signer)
+    assert signed["current"]["state"] == "planned"
+    plan = signed["current"]["plan"]
+    assert set(plan["packages"]) == set(manifests) and not signed["current"]["units"]
+    assert plan["order"] == list(files)
+    assert signed["current"]["plan_sha256"] == receipts.preventive_unit_digest(plan)
+    assert signed["current"]["plan_sha256"] not in signed.get("plans", {})
+    assert not run.remember("tests/test_a.py", {**manifests["tests/test_a.py"], "argv": ["other"]}, [], passed=True)
+    assert run.remember("tests/test_a.py", manifests["tests/test_a.py"], [["tests.test_a", "test_a"]], passed=True)
+    assert not run.seal("passed")
+    signed = receipts.load_preventive_checkpoint(repo, signer)
+    assert signed["current"]["plan"] == plan and set(signed["current"]["units"]) == {"tests/test_a.py"}
+    assert run.remember("tests/test_b.py", manifests["tests/test_b.py"], [], passed=False)
+    assert run.seal("blocked")
+    retry = reuse.LocalPreventiveRun(repo, head, head, signer, "definition", "environment")
+    impact._local_preventive_manifests(
+        repo,
+        (snapshot, _prepared_graph(snapshot)),
+        retry,
+        tuple(node for nodes in collection.values() for node in nodes),
+        files,
+        (),
+        collection,
+        obligations,
+    )
+    restored = receipts.load_preventive_checkpoint(repo, signer)
+    assert restored["current"]["plan"]["order"] == ["tests/test_b.py", "tests/test_a.py"]
+    previously_passed = retry.reuse("tests/test_a.py", manifests["tests/test_a.py"])
+    assert previously_passed is not None
+    assert retry.reuse("tests/test_b.py", manifests["tests/test_b.py"]) is None
+    assert retry.remember("tests/test_b.py", manifests["tests/test_b.py"], [["tests.test_b", "test_b"]], passed=True)
+    retry.remember_reuse("tests/test_a.py", previously_passed)
+    assert retry.seal("passed")
+    signed = receipts.load_preventive_checkpoint(repo, signer)
+    source_plan = signed["units"]["tests/test_a.py"]["source_plan_sha256"]
+    assert signed["plans"][source_plan] == plan
+    assert signed["current"]["plan"]["order"] == ["tests/test_b.py", "tests/test_a.py"]
+    assert set(signed["current"]["units"]) == set(manifests)
+    # Even an outer signed record cannot substitute a different source plan.
+    signed["plans"][source_plan]["packages"]["tests/test_a.py"]["package_id"] = "0" * 64
+    assert receipts.store_preventive_checkpoint(repo, signed, signer)
+    forged = reuse.LocalPreventiveRun(repo, head, head, signer, "definition", "environment")
+    assert forged.reuse("tests/test_a.py", manifests["tests/test_a.py"]) is None
+    # Invalid signature is not equivalent to absent history: refuse before bodies.
+    receipts.preventive_checkpoint_path(repo).write_text("{}")
+    with pytest.raises(receipts.ValidationEvidenceUnavailable):
+        reuse.LocalPreventiveRun(repo, head, head, signer, "definition", "environment")
+
+
+def test_532_effective_shared_module_preserves_independent_native_package(tmp_path):
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "tests").mkdir()
+    (repo / "src").mkdir()
+    shared = repo / "src/shared.py"
+    shared.write_text("VERSION = 1\ndef a(): return VERSION\ndef b(): return VERSION + 1\n")
+    a, b = "tests/test_a.py", "tests/test_b.py"
+    (repo / a).write_text("from shared import a\ndef test_a(): assert a() == 1\n")
+    (repo / b).write_text("from shared import b\ndef test_b(): assert b() == 2\n")
+    key = tmp_path / "fixture-effective-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("add", ".")
+    git("commit", "-m", "initial shared component")
+    base = git("rev-parse", "HEAD")
+    nodes = (f"{a}::test_a", f"{b}::test_b")
+    collection = {a: (nodes[0],), b: (nodes[1],)}
+    obligations = [
+        {"id": f"PO-{name}", "families": [f"DFF-{name}"], "selectors": [node], "consumer_selectors": []}
+        for name, node in zip(("A", "B"), nodes, strict=True)
+    ]
+
+    def prepare(head):
+        run = reuse.LocalPreventiveRun(repo, base, head, signer, "definition", "environment")
+        snap = _capture_dependency_snapshot(repo)
+        prepared = (snap, _prepared_graph(snap))
+        manifests = impact._local_preventive_manifests(repo, prepared, run, nodes, (), (), collection, obligations)
+        run.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, head)
+        run.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
+            repo, prepared, source, head, manifest
+        )
+        return run, manifests
+
+    env = impact.preventive_environment()
+    env["PYTHONPATH"] = str(repo / "src")
+    run, manifests = prepare(base)
+    assert manifests[a]["source_projections"]["src/shared.py"]["symbols"] == ["a"]
+    assert manifests[b]["source_projections"]["src/shared.py"]["symbols"] == ["b"]
+    inputs, batches = impact._execute_selectors(
+        repo, nodes, env, collection_nodes=collection, incremental=run, manifests=manifests
+    )
+    assert all(batch["pytest_returncode"] == 0 for batch in batches)
+    assert {row["outcome"] for row in inputs} == {"executed"}
+    assert run.seal("passed")
+    shared.write_text(shared.read_text().replace("VERSION + 1", "VERSION + 2"))
+    (repo / b).write_text((repo / b).read_text().replace("== 2", "== 3"))
+    git("add", ".")
+    git("commit", "-m", "limited B correction")
+    head = git("rev-parse", "HEAD")
+    resumed, manifests = prepare(head)
+    inputs, batches = impact._execute_selectors(
+        repo,
+        nodes,
+        env,
+        collection_nodes=collection,
+        incremental=resumed,
+        manifests=manifests,
+    )
+    assert {row["selector"]: row["outcome"] for row in inputs} == {nodes[0]: "reused", nodes[1]: "executed"}
+    assert resumed.reused_units == 1 and resumed.seal("passed")
+    # The same shared module's initializer is a genuine common contract.
+    shared.write_text(shared.read_text().replace("VERSION = 1", "VERSION = 2"))
+    git("add", ".")
+    git("commit", "-m", "changed shared initializer")
+    changed, manifests = prepare(git("rev-parse", "HEAD"))
+    assert changed.reuse(a, manifests[a]) is None and changed.reuse(b, manifests[b]) is None
+
+
+def test_532_native_functional_packages_are_frozen_and_executed_without_duplicate_nodes(tmp_path):
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "tests").mkdir()
+    file = "tests/test_contract.py"
+    journal = tmp_path / "body-log"
+    (repo / file).write_text(
+        "from pathlib import Path\n"
+        f"LOG = Path({str(journal)!r})\n"
+        "def test_a():\n    with LOG.open('a') as f: f.write('a\\n')\n"
+        "def test_b():\n    with LOG.open('a') as f: f.write('b\\n')\n"
+    )
+    key = tmp_path / "package-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("add", ".")
+    git("commit", "-m", "signed split candidate")
+    head = git("rev-parse", "HEAD")
+    run = reuse.LocalPreventiveRun(repo, head, head, signer, "definition", "environment")
+    nodes = (f"{file}::test_a", f"{file}::test_b")
+    obligations = [
+        {"id": f"PO-{name}", "families": [f"DFF-{name}"], "selectors": [node], "consumer_selectors": []}
+        for name, node in zip(("A", "B"), nodes, strict=True)
+    ]
+    snapshot = _capture_dependency_snapshot(repo)
+    manifests = impact._local_preventive_manifests(
+        repo, (snapshot, _prepared_graph(snapshot)), run, nodes, (), (), {file: nodes}, obligations
+    )
+    assert len(manifests) == 2 and not journal.exists()
+    signed = receipts.load_preventive_checkpoint(repo, signer)
+    assert signed["current"]["state"] == "planned"
+    assert {v["test_file"] for v in signed["current"]["plan"]["packages"].values()} == {file}
+    inputs, batches = impact._execute_selectors(
+        repo,
+        nodes,
+        impact.preventive_environment(),
+        collection_nodes={file: nodes},
+        incremental=run,
+        manifests=manifests,
+    )
+    assert len(batches) == 2 and all(batch["pytest_returncode"] == 0 for batch in batches)
+    assert {row["selector"] for row in inputs if row["outcome"] == "executed"} == set(nodes)
+    assert sorted(journal.read_text().splitlines()) == ["a", "b"]
+    assert run.seal("passed")
+    signed = receipts.load_preventive_checkpoint(repo, signer)
+    assert set(signed["current"]["units"]) == set(signed["current"]["plan"]["packages"])
+    # Limited correction to the B body changes the file blob, not A's
+    # proven independent functional source and actual execution inputs.
+    path = repo / file
+    path.write_text(path.read_text().replace("f.write('b\\n')", "f.write('b\\n'); assert 2 == 2"))
+    git("add", file)
+    git("commit", "-m", "signed limited B correction")
+    corrected = git("rev-parse", "HEAD")
+    assert corrected != head
+    resumed = reuse.LocalPreventiveRun(repo, head, corrected, signer, "definition", "environment")
+    snapshot = _capture_dependency_snapshot(repo)
+    prepared = (snapshot, _prepared_graph(snapshot))
+    manifests = impact._local_preventive_manifests(repo, prepared, resumed, nodes, (), (), {file: nodes}, obligations)
+    resumed.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, corrected)
+    resumed.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
+        repo, prepared, source, corrected, manifest
+    )
+    inputs, batches = impact._execute_selectors(
+        repo,
+        nodes,
+        impact.preventive_environment(),
+        collection_nodes={file: nodes},
+        incremental=resumed,
+        manifests=manifests,
+    )
+    assert {row["selector"]: row["outcome"] for row in inputs} == {nodes[0]: "reused", nodes[1]: "executed"}
+    assert sorted(journal.read_text().splitlines()) == ["a", "b", "b"]
+    assert resumed.seal("passed")
+
+
+def test_532_opaque_invocation_refines_independent_shared_contract_before_execution(tmp_path, monkeypatch):
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    import os
+
+    runtime_file = tmp_path / "runtime.py"
+    runtime_file.write_text("before")
+    env_context = {"LANG": "C"}
+
+    def inventory(env, root):
+        stamp = receipts._preventive_file_stamp(runtime_file)
+        return (
+            receipts.preventive_unit_digest({"stamp": stamp, "env": sorted(env.items())}),
+            {runtime_file: stamp},
+            True,
+            receipts.preventive_unit_digest({"mode": stamp[2], "env": sorted(env.items())}),
+        )
+
+    monkeypatch.setattr(receipts, "_preventive_environment_inventory", inventory)
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "src").mkdir()
+    (repo / "tests").mkdir()
+    dynamic = repo / "src/dynamic_component.py"
+    dynamic.write_text("def load(name): return __import__(name)\n")
+    file = "tests/test_contract.py"
+    (repo / file).write_text(
+        "def test_core(): assert 1 + 1 == 2\n"
+        "def test_opaque():\n"
+        "    from dynamic_component import load\n"
+        "    assert load('math').sqrt(4) == 2\n"
+    )
+    key = tmp_path / "opaque-package-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("add", ".")
+    git("commit", "-m", "shared contract with two independent execution surfaces")
+    base = git("rev-parse", "HEAD")
+    nodes = (f"{file}::test_core", f"{file}::test_opaque")
+    collection = {file: nodes}
+    obligations = [{"id": "PO-SHARED", "families": ["DFF-SHARED"], "selectors": list(nodes), "consumer_selectors": []}]
+
+    def prepare(head):
+        run = reuse.LocalPreventiveRun(repo, base, head, signer, "definition", "")
+        run.effective_env = env_context
+        run.environment_state = receipts.preventive_environment_snapshot(env_context, repo, run.environment_state)
+        run.environment = run.environment_state["identity"]
+        snap = _capture_dependency_snapshot(repo)
+        prepared = (snap, _prepared_graph(snap))
+        manifests = impact._local_preventive_manifests(repo, prepared, run, nodes, (), (), collection, obligations)
+        run.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, head)
+        run.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
+            repo, prepared, source, head, manifest
+        )
+        return run, manifests
+
+    env = impact.preventive_environment()
+    env["PYTHONPATH"] = str(repo / "src")
+    run, manifests = prepare(base)
+    assert len(manifests) == 2
+    assert {tuple(m["collection"]) for m in manifests.values()} == {(nodes[0],), (nodes[1],)}
+    plan = run.package_plan
+    for package in plan["packages"].values():
+        assert package["functional_contracts"][0]["id"] == "PO-SHARED"
+        assert package["functional_contracts"][0]["selectors"] == package["tests"]
+        paths = {plan["input_table"][index][0] for index in package["input_indices"]}
+        assert ("src/dynamic_component.py" in paths) == (package["tests"] == [nodes[1]])
+    # Both slices belong to the same obligation, and only the complete exact
+    # native plan may seal passed. The dynamic source is never waived.
+    assert not run.seal("passed")
+    inputs, batches = impact._execute_selectors(
+        repo, nodes, env, collection_nodes=collection, incremental=run, manifests=manifests
+    )
+    assert all(batch["pytest_returncode"] == 0 for batch in batches)
+    assert {row["outcome"] for row in inputs} == {"executed"}
+    assert run.seal("passed")
+    assert run.environment_state["terminal_stable"] == "yes"
+    assert receipts.load_preventive_checkpoint(repo, signer)["environment_state"]["terminal_stable"] == "yes"
+    previous_stat = runtime_file.stat()
+    os.utime(runtime_file, ns=(previous_stat.st_atime_ns, previous_stat.st_mtime_ns + 1_000_000_000))
+    dynamic.write_text(dynamic.read_text().replace("return __import__(name)", "return __import__(name)  # real delta"))
+    git("add", ".")
+    git("commit", "-m", "change the opaque invocation only")
+    resumed, manifests = prepare(git("rev-parse", "HEAD"))
+    assert resumed.environment == run.environment
+    assert resumed.environment_state["terminal_stable"] == "no"
+    inputs, batches = impact._execute_selectors(
+        repo, nodes, env, collection_nodes=collection, incremental=resumed, manifests=manifests
+    )
+    assert {row["selector"]: row["outcome"] for row in inputs} == {nodes[0]: "reused", nodes[1]: "executed"}
+    assert resumed.reused_units == 1 and resumed.seal("passed")
+    # Introducing a genuine shared fixture forbids package subdivision.
+    (repo / "tests/conftest.py").write_text(
+        "import pytest\n@pytest.fixture(scope='module', autouse=True)\ndef shared(): yield\n"
+    )
+    git("add", ".")
+    git("commit", "-m", "shared fixture changes execution independence")
+    coupled_run, coupled = prepare(git("rev-parse", "HEAD"))
+    assert len(coupled) == 1
+    # A runtime mutation after planning cannot seal even when no unit had
+    # been reused. This does not make prior partial evidence terminal-stable.
+    prior_runtime_stat = runtime_file.stat()
+    runtime_file.write_text("after!")
+    os.utime(runtime_file, ns=(prior_runtime_stat.st_atime_ns, prior_runtime_stat.st_mtime_ns))
+    assert not coupled_run.seal("blocked")
+    assert coupled_run.environment_state["terminal_stable"] == "no"
+
+
+def test_532_local_domain_contract_change_reuses_only_independent_signed_body(tmp_path, monkeypatch):
+    """The full definition still changes, but unchanged local test bodies are independent."""
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "scripts").mkdir()
+    (repo / "tests").mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    independent = "tests/test_independent.py"
+    affected = "tests/test_affected.py"
+    (repo / independent).write_text("def test_one(): assert 1 == 1\n")
+    (repo / affected).write_text(
+        "import hunter_readiness_handoff\ndef test_one(): assert hunter_readiness_handoff.VALUE\n"
+    )
+    runner_path = repo / "scripts/hunter_ci_impact.py"
+    runner_path.write_text("def _execute_selector_batch(): return 1\n")
+    domain_path = repo / "scripts/hunter_readiness_handoff.py"
+    domain_path.write_text("VALUE = True\n")
+    key = tmp_path / "fixture-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    monkeypatch.setattr(
+        receipts, "DEFINITION_PATHS", ("scripts/hunter_ci_impact.py", "scripts/hunter_readiness_handoff.py")
+    )
+    git("add", ".")
+    git("commit", "-m", "signed source")
+    source = git("rev-parse", "HEAD")
+    definition = receipts.definition_identity(repo)
+    manifests = {
+        file: {"qualified": True, "definition": definition, "environment": "fixed", "collection": [file + "::test_one"]}
+        for file in (independent, affected)
+    }
+    run = reuse.LocalPreventiveRun(repo, source, source, signer, definition, "fixed")
+    for file, manifest in manifests.items():
+        assert run.remember(file, manifest, [[file.removesuffix(".py").replace("/", "."), "test_one"]], passed=True)
+    domain_path.write_text("VALUE = False\n")
+    git("add", ".")
+    git("commit", "-m", "signed domain contract change")
+    head = git("rev-parse", "HEAD")
+    new_definition = receipts.definition_identity(repo)
+    assert new_definition != definition
+    assert receipts.local_preventive_definition_compatible(repo, source, head, definition)
+    assert not receipts.local_preventive_definition_compatible(repo, source, head, "0" * 64)
+    resumed = reuse.LocalPreventiveRun(repo, source, head, signer, new_definition, "fixed")
+    snapshot = _capture_dependency_snapshot(repo)
+    prepared = (snapshot, _prepared_graph(snapshot))
+    resumed.delta_resolver = lambda old: impact._local_preventive_delta(
+        repo, prepared, old, head, definition_gate=resumed.definition_compatible_source
+    )
+    prior = resumed.reuse(independent, {**manifests[independent], "definition": new_definition})
+    assert prior is not None and prior["source_head"] == source and prior["manifest"]["definition"] == definition
+    assert resumed.reuse(affected, {**manifests[affected], "definition": new_definition}) is None
+    runner_path.write_text("def _execute_selector_batch(): return 0\n")
+    git("add", ".")
+    git("commit", "-m", "changed actual native execution")
+    assert not receipts.local_preventive_definition_compatible(repo, source, git("rev-parse", "HEAD"), definition)
+
+
+def test_532_aggregate_independent_failures_preserves_signed_success_and_resumes(tmp_path):
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "tests").mkdir()
+    names = ("a", "b", "c", "d")
+    for name in names:
+        (repo / f"tests/test_{name}.py").write_text(f"def test_{name}(): assert {name in {'b', 'd'}}\n")
+    key = tmp_path / "fixture-aggregate-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("add", ".")
+    git("commit", "-m", "signed aggregate candidate")
+    base = git("rev-parse", "HEAD")
+    files = tuple(f"tests/test_{name}.py" for name in names)
+    collection = {file: (f"{file}::test_{name}",) for file, name in zip(files, names, strict=True)}
+    selectors = tuple(node for nodes in collection.values() for node in nodes)
+    obligations = [
+        {"id": f"PO-{name}", "families": [f"DFF-{name}"], "selectors": collection[file], "consumer_selectors": []}
+        for file, name in zip(files, names, strict=True)
+    ]
+
+    def execute(head):
+        run = reuse.LocalPreventiveRun(repo, base, head, signer, "definition", "environment")
+        snap = _capture_dependency_snapshot(repo)
+        prepared = (snap, _prepared_graph(snap))
+        manifests = impact._local_preventive_manifests(
+            repo, prepared, run, selectors, files, (), collection, obligations
+        )
+        run.delta_resolver = lambda source: impact._local_preventive_delta(repo, prepared, source, head)
+        run.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
+            repo, prepared, source, head, manifest
+        )
+        results, batches = impact._execute_selectors(
+            repo,
+            selectors,
+            impact.preventive_environment(),
+            focused_files=files,
+            collection_nodes=collection,
+            incremental=run,
+            manifests=manifests,
+        )
+        return run, results, batches
+
+    run, results, batches = execute(base)
+    assert len(batches) == 4
+    assert [row["outcome"] for row in results] == ["blocked", "executed", "blocked", "executed"]
+    assert run.seal("blocked")
+    first = receipts.load_preventive_checkpoint(repo, signer)
+    assert first["current"]["state"] == "blocked"
+    assert {k: v["result"] for k, v in first["units"].items()} == {
+        files[0]: "failed",
+        files[1]: "passed",
+        files[2]: "failed",
+        files[3]: "passed",
+    }
+    for name in ("a", "c"):
+        (repo / f"tests/test_{name}.py").write_text(f"def test_{name}(): assert True\n")
+    git("add", ".")
+    git("commit", "-m", "signed shared correction")
+    retry, results, batches = execute(git("rev-parse", "HEAD"))
+    assert [row["outcome"] for row in results] == ["executed", "reused", "executed", "reused"]
+    assert sum(bool(row.get("reused")) for row in batches) == 2
+    assert retry.seal("passed")
+    final = receipts.load_preventive_checkpoint(repo, signer)
+    assert final["current"]["state"] == "passed"
+    assert final["units"][files[1]]["source_head"] == base
+    assert final["units"][files[3]]["source_head"] == base
+
+
+def test_532_frozen_dispatcher_contract_binds_other_retained_symbols(tmp_path):
+    import ast
+
+    import hunter_ci_impact as impact
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "src").mkdir()
+    (repo / "tests").mkdir()
+    source = (
+        "import argparse\n"
+        "def main(argv):\n"
+        "    parser = argparse.ArgumentParser(prog='demo')\n"
+        "    sub = parser.add_subparsers(dest='command')\n"
+        "    sub.add_parser('rank')\n"
+        "    sub.add_parser('plugin')\n"
+        "    args = parser.parse_args(argv)\n"
+        "    if args.command == 'plugin':\n"
+        "        from demo_plugins import dynamic\n"
+        "        return dynamic()\n"
+        "    if args.command == 'rank':\n"
+        "        return 3\n"
+        "    return 0\n"
+        "def helper(): return 7\n"
+    )
+    module = "src/demo.py"
+    test = "tests/test_demo.py"
+    (repo / module).write_text(source)
+    (repo / test).write_text(
+        "from demo import main, helper\ndef test_demo(): assert main(['rank']) == 3 and helper() == 7\n"
+    )
+    key = tmp_path / "fixture-dispatch-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("add", ".")
+    git("commit", "-m", "signed dispatcher candidate")
+    head = git("rev-parse", "HEAD")
+    command = {"main": ("rank",)}
+    tree = impact._functional_module_source(source, ["helper", "main"], literal_commands=command)
+    assert tree is not None
+    digest = receipts.preventive_unit_digest(
+        {"schema": "hunter.functional-module.v1", "ast": ast.dump(tree, include_attributes=False)}
+    )
+    descriptor = {
+        "kind": "module-surface",
+        "symbols": ["helper", "main"],
+        "literal_commands": command,
+        "sha256": digest,
+    }
+    inputs = [(module, "functional-python " + digest), (test, "100644 blob " + git("rev-parse", f"HEAD:{test}"))]
+    collection = [f"{test}::test_demo"]
+    manifest = {
+        "qualified": True,
+        "definition": "definition",
+        "environment": "environment",
+        "source_projections": {module: descriptor},
+        "test_file": test,
+        "argv": collection,
+        "collection": collection,
+        "dependency_manifest": {"count": len(inputs), "sha256": receipts.preventive_unit_digest({"inputs": inputs})},
+        "contracts": receipts.preventive_unit_digest({"applicable": []}),
+    }
+    run = reuse.LocalPreventiveRun(repo, head, head, signer, "definition", "environment")
+    invalid = {**manifest, "source_projections": {module: {**descriptor, "literal_commands": {"foreign": ("rank",)}}}}
+    assert not run.freeze_plan({test: invalid}, {test: inputs}, {test: []})
+    assert run.freeze_plan({test: manifest}, {test: inputs}, {test: []})
+    root = receipts.load_preventive_checkpoint(repo, signer)
+    assert root["current"]["state"] == "planned"
+    assert root["current"]["plan"]["packages"][test]["tests"] == collection
+    assert root["current"]["units"] == {}
+
+
+def test_532_first_pre_push_after_base_advance_reuses_only_authenticated_unaffected_body(tmp_path):
+    import json
+
+    # Verify the actual lightweight import boundary, not a mock of it.
+    import os
+    import sys
+    import time
+
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    child = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; "
+            "names = ('hunter_ci_impact', 'hunter_governance_review_v2', 'hunter_pr_preflight'); "
+            "sys.modules.update(dict.fromkeys(names)); "
+            "import hunter_pre_push; "
+            "assert all(name not in vars(hunter_pre_push) for name in ('impact', 'governance', 'preflight')); "
+            "assert hunter_pre_push._parse_updates(['refs/heads/example ' + '1'*40 + "
+            "' refs/heads/example ' + '0'*40]) == [('refs/heads/example', '1'*40, 'refs/heads/example')]",
+        ],
+        cwd=ROOT,
+        env={**os.environ, "PYTHONPATH": f"{ROOT / 'src'}{os.pathsep}{ROOT / 'scripts'}"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert child.returncode == 0, child.stderr
+
+    raw_fixture = tmp_path / "raw_scope"
+    raw_fixture.mkdir()
+    _assert_raw_collection_and_opaque_inputs_are_independent(raw_fixture)
+
+    local_scope_fixture = tmp_path / "local_scope"
+    local_scope_fixture.mkdir()
+    _assert_local_import_surface_preserves_scope_and_rejects_escape(local_scope_fixture)
+
+    management_fixture = tmp_path / "management"
+    management_fixture.mkdir()
+    _assert_management_identifier_is_not_body_data_or_dynamic_authority(management_fixture)
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / "tests").mkdir()
+    for name in ("a", "b", "c"):
+        (repo / f"tests/test_{name}.py").write_text(f"def test_{name}(): assert True\n")
+    # B reaches the active leaf through a second source module. A changed
+    # sibling callable is not an executable dependency of B.
+    (repo / "tests/single.py").write_text("def value(): return 1\ndef spare(): return 2\n")
+    (repo / "tests/test_a.py").write_text(
+        "from single import value\nstate = []\ndef test_a(): assert not state and value() == 1\n"
+    )
+    leaf = repo / "tests/leaf.py"
+    leaf.write_text("def active(): return 1\ndef unused(): return 2\n")
+    (repo / "tests/bridge.py").write_text("def chosen():\n    import leaf as producer\n    return producer.active()\n")
+    (repo / "tests/test_b.py").write_text(
+        "from bridge import chosen\nstate = []\ndef test_b(): assert not state and chosen() == 1\n"
+    )
+    (repo / "docs").mkdir()
+    registry_path = repo / "docs/DEFECT_REGISTRY.json"
+    assert registry_path.parent.is_dir()
+    original_selectors = ["tests/test_a.py::test_a", "tests/test_b.py::test_b"]
+    registry = {
+        "families": [
+            {
+                "id": "DFF-A",
+                "applicability": {"changed_paths": ["tests/"]},
+                "regression_evidence": original_selectors.copy(),
+            }
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-SHARED",
+                "finding_ids": ["original"],
+                "families": ["DFF-A"],
+                "changed_paths": ["tests/test_a.py"],
+                "selectors": original_selectors.copy(),
+                "consumer_selectors": [],
+            }
+        ],
+    }
+    registry_path.write_text(json.dumps(registry))
+    key = tmp_path / "fixture-base-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("add", ".")
+    git("commit", "-m", "signed original base")
+    old_base = git("rev-parse", "HEAD")
+    (repo / "base-note").write_text("trusted base advances")
+    git("add", "base-note")
+    git("commit", "-m", "signed source and next base")
+    source_head = git("rev-parse", "HEAD")
+    files = ("tests/test_a.py", "tests/test_b.py")
+    collection = {file: (f"{file}::test_{name}",) for file, name in zip(files, ("a", "b"), strict=True)}
+    selectors = tuple(node for nodes in collection.values() for node in nodes)
+
+    def prepare(base, head):
+        run = reuse.LocalPreventiveRun(repo, base, head, signer, "definition", "environment")
+        snap = _capture_dependency_snapshot(repo)
+        prepared = (snap, _prepared_graph(snap))
+        obligations, error = impact.load_obligations(repo)
+        assert not error
+        manifests = impact._local_preventive_manifests(
+            repo, prepared, run, selectors, files, (), collection, obligations
+        )
+        run.delta_resolver = lambda source: impact._local_preventive_delta(
+            repo, prepared, source, head, trusted_base=base
+        )
+        run.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
+            repo, prepared, source, head, manifest
+        )
+        return run, manifests
+
+    def execute(run, manifests):
+        return impact._execute_selectors(
+            repo,
+            selectors,
+            impact.preventive_environment(),
+            focused_files=files,
+            collection_nodes=collection,
+            incremental=run,
+            manifests=manifests,
+        )
+
+    began = time.monotonic()
+    original, manifests = prepare(old_base, source_head)
+    results, batches = execute(original, manifests)
+    assert [r["outcome"] for r in results] == ["executed", "executed"]
+    assert original.seal("passed")
+    initial_cost = time.monotonic() - began
+    old_root = receipts.load_preventive_checkpoint(repo, signer)
+    assert old_root["units"][files[0]]["manifest"]["source_projections"]["tests/single.py"]["symbols"] == ["value"]
+    old_unit = old_root["units"][files[1]]
+    surfaces = old_unit["manifest"]["source_projections"]
+    assert surfaces["tests/bridge.py"]["symbols"] == ["chosen"]
+    assert surfaces["tests/leaf.py"]["symbols"] == ["active"]
+    assert files[1] not in surfaces  # mutable test declarations remain exact whole-file evidence.
+    candidate_branch = git("branch", "--show-current")
+    git("checkout", "-b", "protected-base", old_base)
+    git("checkout", "-b", "protected-change")
+    (repo / files[0]).write_text("def test_a(): assert 1 == 1\n")
+    leaf.write_text("def active(): return 1\ndef unused(): return 3\n")
+    registry["families"][0]["regression_evidence"].append("tests/test_c.py::test_c")
+    registry["preventive_obligations"][0]["finding_ids"].append("another-finding")
+    registry["preventive_obligations"][0]["changed_paths"].append("tests/test_c.py")
+    registry["preventive_obligations"][0]["selectors"].append("tests/test_c.py::test_c")
+    registry_path.write_text(json.dumps(registry))
+    git("add", files[0], "tests/leaf.py", "docs/DEFECT_REGISTRY.json")
+    git("commit", "-m", "signed protected producer change")
+    git("checkout", "protected-base")
+    git("merge", "--no-ff", "--no-edit", "protected-change")
+    new_base = git("rev-parse", "HEAD")
+    git("checkout", candidate_branch)
+    git("merge", "--no-ff", "--no-edit", new_base)
+    git("checkout", "protected-base")
+    leaf.write_text("def active(): return 1\ndef unused(): return 4\n")
+    git("add", "tests/leaf.py")
+    git("commit", "-m", "second independently accepted Base")
+    new_base = git("rev-parse", "HEAD")
+    git("checkout", candidate_branch)
+    git("merge", "--no-ff", "--no-edit", new_base)
+    head = git("rev-parse", "HEAD")
+    prepared = (_capture_dependency_snapshot(repo),)
+    prepared = (prepared[0], _prepared_graph(prepared[0]))
+    assert impact._local_preventive_delta(repo, prepared, source_head, head, trusted_base=old_base)[1]
+    assert not impact._local_preventive_delta(repo, prepared, source_head, head, trusted_base=new_base)[1]
+    began = time.monotonic()
+    first, current_manifests = prepare(new_base, head)
+    assert first.reuse(files[0], current_manifests[files[0]]) is None
+    assert old_unit["manifest"]["contracts"] != current_manifests[files[1]]["contracts"]
+    old_plan = first.source_plans[old_unit["source_plan_sha256"]]
+    assert old_plan["packages"][files[1]]["package_id"] == first.package_plan["packages"][files[1]]["package_id"]
+    unaffected = first.reuse(files[1], current_manifests[files[1]])
+    assert unaffected is not None and unaffected["base"] == old_base
+    assert unaffected["source_head"] == source_head
+    # Even a matching functional identity cannot replace the original
+    # full provenance digest: reconstruct the immutable registry and refuse.
+    package = first.package_plan["packages"][files[1]]
+    forged = {**current_manifests[files[1]], "contracts": "0" * 64}
+    saved_digest = package["manifest_sha256"]
+    package["manifest_sha256"] = receipts.preventive_unit_digest(forged)
+    assert first.reuse(files[1], forged) is None
+    package["manifest_sha256"] = saved_digest
+    assert first.reuse(files[1], current_manifests[files[1]]) is not None
+    old_row = first.units[files[1]]
+    first.units[files[1]] = {**old_row, "base": head}
+    assert first.reuse(files[1], current_manifests[files[1]]) is None
+    first.units[files[1]] = old_row
+    result, batches = execute(first, current_manifests)
+    assert [r["outcome"] for r in result] == ["executed", "reused"]
+    assert first.seal("passed")
+    new_root = receipts.load_preventive_checkpoint(repo, signer)
+    assert new_root["base"] == new_base and new_root["units"][files[1]] == old_unit
+    assert new_root["current"]["units"][files[1]]["source_head"] == source_head
+    assert new_root["trusted_proof"] is False
+    print("first-prepush fixture wall seconds:", initial_cost, time.monotonic() - began)
+    # The same transitive leaf with an actual executed-symbol edit cannot
+    # reuse. This branch is confined to the signed temporary fixture.
+    git("checkout", "-b", "changed-active-symbol")
+    leaf.write_text("def active(): return 4\ndef unused(): return 4\n")
+    git("add", "tests/leaf.py")
+    git("commit", "-m", "signed actual transitive body change")
+    altered, altered_manifests = prepare(new_base, git("rev-parse", "HEAD"))
+    assert altered.reuse(files[1], altered_manifests[files[1]]) is None
+    git("checkout", candidate_branch)
+    # A true change to B's coverage role is not metadata and must refuse reuse.
+    registry["preventive_obligations"][0]["selectors"].remove(original_selectors[1])
+    registry["preventive_obligations"][0]["consumer_selectors"].append(original_selectors[1])
+    registry_path.write_text(json.dumps(registry))
+    git("add", "docs/DEFECT_REGISTRY.json")
+    git("commit", "-m", "signed actual local responsibility change")
+    next_run, next_manifests = prepare(new_base, git("rev-parse", "HEAD"))
+    assert next_run.reuse(files[1], next_manifests[files[1]]) is None
+
+
+def test_532_all_failure_identifiers_are_bounded_and_preserved(tmp_path):
+    import hunter_ci_impact as impact
+
+    (tmp_path / "tests").mkdir()
+    file = "tests/test_findings.py"
+    (tmp_path / file).write_text(
+        "import pytest\n"
+        "@pytest.mark.parametrize('i', range(17), ids=[f'failure number {i}' for i in range(17)])\n"
+        "def test_failed(i): assert False\n"
+        "@pytest.mark.parametrize('i', [1], ids=['unsafe/parameter'])\n"
+        "def test_opaque(i): assert False\n"
+        "def test_independent(): assert True\n"
+    )
+    results, batch = impact._execute_selector_batch(
+        tmp_path,
+        tuple(file + "::" + name for name in ("test_independent", "test_failed", "test_opaque")),
+        impact.preventive_environment(),
+        focused_file=file,
+    )
+    assert [row["outcome"] for row in results] == ["executed", "blocked", "blocked"]
+    assert batch["pytest_returncode"] == 1
+    assert not batch["focused_file_passed"] and not batch["_checkpoint_cases"]
+    names = [entry["node"] for entry in batch["failed_cases"]]
+    assert batch["failed_case_count"] == len(names) == 18
+    assert any("failure number 16" in name for name in names)
+    assert any("test_opaque[sha256:" in name for name in names)
+    assert all("unsafe/parameter" not in name for name in names)
+
+
+def _assert_management_identifier_is_not_body_data_or_dynamic_authority(tmp_path):
+    import ast
+
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        _capture_dependency_snapshot,
+        _prepared_graph,
+        _python_references,
+    )
+
+    path = ".hunter/pre-ready-hostile-review.json"
+    # Local, immutable identifier comparisons must not look like file reads.
+    text = f"def classify(observed):\n    name = {path!r}\n    return observed == name\n"
+    assert impact._identifier_only_metadata_reference(ast.parse(text), path) == frozenset()
+    assert (
+        impact._identifier_only_metadata_reference(
+            ast.parse(f"def classify(observed):\n    name = {path!r}\n    return open(name).read()\n"), path
+        )
+        is None
+    )
+    assert (
+        impact._identifier_only_metadata_reference(
+            ast.parse(
+                f"def classify(observed, unknown):\n    assert observed == {path!r}\n    return open(unknown).read()\n"
+            ),
+            path,
+        )
+        is None
+    )
+    # A finite import target has a real source edge; an open target still
+    # requires evidence and is not qualified merely because code is unchanged.
+    bounded = "import importlib\nTARGET = 'pkg.reader'\nmodule = importlib.import_module(TARGET)\n"
+    imports, _, _, opaque, _ = _python_references(bounded, "scripts/caller.py")
+    assert "pkg.reader" in imports and not opaque
+    assert _python_references(
+        "import importlib\ndef load(name): return importlib.import_module(name)\n", "scripts/caller.py"
+    )[3]
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".hunter").mkdir()
+    (repo / "scripts").mkdir()
+    (repo / "tests").mkdir()
+    (repo / path).write_text('{"review_id":"old"}')
+    owner = "scripts/name_owner.py"
+    comparison = "tests/test_name_only.py"
+    reader = "tests/test_actual_reader.py"
+    reflective = "tests/test_reflective_reader.py"
+    direct = "tests/test_direct_identifier.py"
+    alias_comparison = "tests/test_alias_identifier.py"
+    (repo / direct).write_text(f"def test_name(): assert {path!r} != 'other'\n")
+    (repo / alias_comparison).write_text(
+        "import name_owner as owner\ndef test_name(): assert owner.REVIEW != 'other'\n"
+    )
+    (repo / owner).write_text(f"REVIEW = {path!r}\n")
+    (repo / comparison).write_text("from name_owner import REVIEW as NAME\ndef test_path(): assert NAME != 'name'\n")
+    (repo / reader).write_text("from name_owner import REVIEW as NAME\ndef test_data(): assert open(NAME).read()\n")
+
+    (repo / reflective).write_text(
+        "from name_owner import REVIEW as NAME\n"
+        "import name_owner as owner\n"
+        "def test_data(): assert open(getattr(owner, 'REVIEW')).read() and NAME != 'name'\n"
+    )
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, stderr=subprocess.PIPE, text=True).strip()
+
+    git("init")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Test")
+    git("add", ".")
+    git("commit", "-m", "original exact inputs")
+    before = git("rev-parse", "HEAD")
+    (repo / path).write_text('{"review_id":"new"}')
+    git("add", path)
+    git("commit", "-m", "new management document")
+    after = git("rev-parse", "HEAD")
+    snapshot = _capture_dependency_snapshot(repo)
+    prepared = (snapshot, _prepared_graph(snapshot))
+    # The canonical impact graph still retains the actual path and its
+    # consumers; the body proof distinguishes name use from data use.
+    assert owner in prepared[1].reverse[path]
+    assert direct not in prepared[1].reverse[path]
+    assert prepared[1].identifier_roles[direct][path] == frozenset()
+    for consumer, expected in (
+        (comparison, True),
+        (alias_comparison, True),
+        (direct, True),
+        (reader, False),
+        (reflective, False),
+    ):
+        inputs = {name: "fixture" for name in (path, owner, consumer)}
+        assert impact._local_metadata_equivalent(repo, prepared, before, after, path, {}, inputs, {}) is expected
+
+    # The canonical package input construction, rather than only a late
+    # delta exception, separates the metadata identifier from file data.
+    graph = prepared[1]
+    forward = {}
+    for producer, consumers in graph.reverse.items():
+        for consumer in consumers:
+            forward.setdefault(consumer, set()).add(producer)
+    for consumer, expected in ((comparison, False), (alias_comparison, False), (reader, True), (reflective, True)):
+        inputs, projections = impact._local_effective_package_inputs(
+            graph,
+            consumer,
+            [
+                f"{consumer}::"
+                + (
+                    "test_name"
+                    if consumer == alias_comparison
+                    else "test_path" if consumer == comparison else "test_data"
+                )
+            ],
+            {path, owner, consumer},
+            dict(snapshot.sources),
+            forward,
+            {},
+        )
+        assert (path in inputs) is expected
+        if not expected:
+            assert owner in inputs and consumer in inputs
+
+    # Native authenticated proof: the actual reader is never treated as an
+    # identifier-only package, even when the file is a management artifact.
+    import os
+
+    (repo / ".gitignore").write_text(".hunter/validation-receipts/\n")
+    (repo / path).write_text('{"review_id":"old"}')
+    key = tmp_path / "role-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = tmp_path / "role-signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = receipts.PreventiveSigner(key, signers, "test@example.invalid")
+    git("config", "gpg.format", "ssh")
+    git("config", "user.signingkey", str(key))
+    git("config", "commit.gpgsign", "true")
+    git("config", "user.email", "test@example.invalid")
+    git("add", ".")
+    git("commit", "-m", "signed metadata and payload source")
+    signed_base = git("rev-parse", "HEAD")
+    files = (comparison, reader)
+    collection = {comparison: (comparison + "::test_path",), reader: (reader + "::test_data",)}
+    selectors = tuple(node for group in collection.values() for node in group)
+
+    def prepare(revision):
+        run = reuse.LocalPreventiveRun(repo, signed_base, revision, signer, "definition", "environment")
+        snap = _capture_dependency_snapshot(repo)
+        pair = (snap, _prepared_graph(snap))
+        manifests = impact._local_preventive_manifests(repo, pair, run, selectors, files, (), collection, ())
+        run.delta_resolver = lambda source: impact._local_preventive_delta(repo, pair, source, revision)
+        run.package_delta_resolver = lambda source, manifest: impact._local_functional_package_delta(
+            repo, pair, source, revision, manifest
+        )
+        return run, manifests
+
+    original, manifests = prepare(signed_base)
+    env = {**impact.preventive_environment(), "PYTHONPATH": f"{repo / 'scripts'}{os.pathsep}{repo / 'tests'}"}
+    results, _ = impact._execute_selectors(
+        repo,
+        selectors,
+        env,
+        focused_files=files,
+        collection_nodes=collection,
+        incremental=original,
+        manifests=manifests,
+    )
+    assert all(result["outcome"] == "executed" for result in results)
+    assert original.seal("passed")
+    (repo / path).write_text('{"review_id":"new"}')
+    git("add", path)
+    git("commit", "-m", "signed management payload change")
+    resumed, manifests = prepare(git("rev-parse", "HEAD"))
+    assert path not in resumed._plan_inputs(resumed.package_plan, comparison, manifests[comparison])
+    assert path in resumed._plan_inputs(resumed.package_plan, reader, manifests[reader])
+    assert resumed.reuse(comparison, manifests[comparison]) is not None
+    assert resumed.reuse(reader, manifests[reader]) is None
+
+
+def _assert_local_import_surface_preserves_scope_and_rejects_escape(tmp_path):
+    import ast
+
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        _capture_dependency_snapshot,
+        _module_surface_requests,
+        _prepared_graph,
+    )
+
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/leaf.py").write_text("def needed(): return 1\ndef unrelated(): return 2\n")
+    path = "tests/bridge.py"
+    source = "def run():\n    import leaf as dep\n    return dep.needed()\n"
+    (tmp_path / path).write_text(source)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    graph = _prepared_graph(_capture_dependency_snapshot(tmp_path))
+    leaf = "tests/leaf.py"
+
+    def requests(content):
+        return _module_surface_requests(ast.parse(content), path, graph)
+
+    assert requests(source)[leaf] == frozenset({"needed"})
+    assert requests(
+        "def run():\n    try:\n        import leaf as dep\n        return dep.needed()\n    except ImportError:\n        return None\n"
+    )[leaf] == frozenset({"needed"})
+    assert requests("def run():\n    from leaf import needed\n    return needed()\n")[leaf] == frozenset({"needed"})
+    assert leaf not in requests("def run():\n    import leaf as dep\n    return dep\n")
+    assert leaf not in requests(source + "def outside(): return dep.unrelated()\n")
+    assert leaf not in requests("def run():\n    import leaf as dep\n    return globals()[str(dep)]\n")
+    assert leaf not in requests("def run():\n    import leaf as dep\n    dep = other\n    return dep.needed()\n")
+    assert leaf not in requests("def run():\n    if condition:\n        import leaf as dep\n    return dep.needed()\n")
+
+
+def _assert_raw_collection_and_opaque_inputs_are_independent(tmp_path):
+    import hunter_ci_impact as impact
+
+    from hunter.evidence_intelligence.engineering_context_authority import _capture_dependency_snapshot, _prepared_graph
+
+    directory = tmp_path / "tests"
+    directory.mkdir()
+    contents = {
+        "test_probe.py": (
+            "from stable import chosen\nfrom opaque import load\nstate = []\n"
+            "def test_a(): assert chosen() == 1 and load\n"
+            "def test_b():\n    from unrelated import value\n    assert value()\n"
+        ),
+        "stable.py": (
+            "def chosen(): return 1\n" "def unused():\n    from unrelated import value\n    return value()\n"
+        ),
+        "opaque.py": "def load(name): return __import__(name)\n",
+        "unrelated.py": "def value(): return True\n",
+        "patchable.py": (
+            "class Plugin:\n" "    def load(self):\n        from unrelated import value\n        return value()\n"
+        ),
+        "test_patch.py": (
+            "def test_patch(monkeypatch):\n" "    monkeypatch.setattr('patchable.Plugin.load', lambda self: None)\n"
+        ),
+    }
+    for name, source in contents.items():
+        (directory / name).write_text(source)
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    snapshot = _capture_dependency_snapshot(tmp_path)
+    graph = _prepared_graph(snapshot)
+    forward = {}
+    for producer, consumers in graph.reverse.items():
+        for consumer in consumers:
+            forward.setdefault(consumer, set()).add(producer)
+    path = "tests/test_probe.py"
+    inputs = {f"tests/{name}" for name in ("test_probe.py", "stable.py", "opaque.py", "unrelated.py")}
+    assert not impact._functional_fixture_independence(snapshot, path, inputs)
+    assert impact._functional_fixture_independence(snapshot, path, inputs, allow_shared_state=True)
+    result, projections = impact._local_effective_package_inputs(
+        graph,
+        path,
+        [f"{path}::test_a"],
+        inputs,
+        dict(snapshot.sources),
+        forward,
+        {},
+        preserve_raw_test=True,
+    )
+    assert path in result and path not in projections
+    assert "tests/opaque.py" in result and "tests/opaque.py" in graph.uncertain
+    assert "tests/opaque.py" not in projections
+    assert "tests/unrelated.py" not in result
+    assert projections["tests/stable.py"]["symbols"] == ["chosen"]
+    patch_path = "tests/test_patch.py"
+    patch_inputs = {patch_path, "tests/patchable.py", "tests/unrelated.py"}
+    narrowed, surfaces = impact._local_effective_package_inputs(
+        graph,
+        patch_path,
+        [f"{patch_path}::test_patch"],
+        patch_inputs,
+        dict(snapshot.sources),
+        forward,
+        {},
+    )
+    assert narrowed == {patch_path, "tests/patchable.py"}
+    assert surfaces["tests/patchable.py"]["symbols"] == []
+    fixture = "tests/conftest.py"
+    reporting = (
+        "def pytest_terminal_summary(terminalreporter):\n"
+        "    state = getattr(terminalreporter.config, 'report_state', None)\n"
+        "    if state: terminalreporter.write_line(state)\n"
+    )
+    fixture_inputs = patch_inputs | {fixture}
+    reporting_sources = {**dict(snapshot.sources), fixture: reporting}
+    assert impact._functional_fixture_independence(
+        reporting_sources, patch_path, fixture_inputs, allow_shared_state=True
+    )
+    source_cache = {}
+    narrowed_reporting, reporting_surfaces = impact._local_effective_package_inputs(
+        graph, patch_path, [f"{patch_path}::test_patch"], fixture_inputs, reporting_sources, forward, source_cache
+    )
+    cache_size = len(source_cache)
+    assert impact._local_effective_package_inputs(
+        graph, patch_path, [f"{patch_path}::test_patch"], fixture_inputs, reporting_sources, forward, source_cache
+    ) == (narrowed_reporting, reporting_surfaces)
+    assert len(source_cache) == cache_size
+    assert reporting_surfaces.get("tests/patchable.py", {}).get("symbols") == []
+    assert "tests/unrelated.py" not in narrowed_reporting
+    unknown = {**reporting_sources, fixture: reporting + "def inspect_fixture(request): return request.module\n"}
+    assert not impact._functional_fixture_independence(unknown, patch_path, fixture_inputs, allow_shared_state=True)
+    refused, refused_projections = impact._local_effective_package_inputs(
+        graph, patch_path, [f"{patch_path}::test_patch"], fixture_inputs, unknown, forward, source_cache
+    )
+    assert refused == fixture_inputs and not refused_projections
+    # A second executable occurrence in the selected source must retain
+    # the real receiver rather than inheriting the patch-only surface.
+    direct = contents["test_patch.py"].replace(
+        "    monkeypatch.setattr", "    from patchable import Plugin\n    assert Plugin\n    monkeypatch.setattr"
+    )
+    direct_sources = {**dict(snapshot.sources), patch_path: direct}
+    _, direct_surfaces = impact._local_effective_package_inputs(
+        graph, patch_path, [f"{patch_path}::test_patch"], patch_inputs, direct_sources, forward, {}
+    )
+    assert direct_surfaces.get("tests/patchable.py", {}).get("symbols") != []
+    assert impact._literal_dispatch_mutation_safe(graph, "tests/stable.py", patch_path, ("patchable.Plugin.load",), {})
+    assert not impact._literal_dispatch_mutation_safe(graph, "tests/stable.py", patch_path, ("stable.chosen",), {})
+    assert not impact._literal_dispatch_mutation_safe(
+        graph, "tests/stable.py", patch_path, ("patchable.Plugin.load",), {"patchable.Plugin": ()}
+    )
+    import ast
+
+    from hunter.evidence_intelligence.engineering_context_authority import (
+        _module_surface_requests,
+        _projected_dependency_inputs,
+    )
+
+    child_code = "import sys; sys.modules['unrelated'] = None; " "from stable import chosen; assert chosen() == 1"
+    child_source = (
+        f"import sys, subprocess\n" f"def test_child(): subprocess.run([sys.executable, '-c', {child_code!r}])\n"
+    )
+    actual, unknown = _projected_dependency_inputs(graph, patch_path, child_source)
+    assert "tests/stable.py" in actual and not unknown
+    assert _module_surface_requests(ast.parse(child_source), patch_path, graph)["tests/stable.py"] == frozenset(
+        {"chosen"}
+    )
+    dynamically_supplied = child_source.replace(repr(child_code), "script")
+    assert _projected_dependency_inputs(graph, patch_path, dynamically_supplied)[1]
+    shadowed = child_source.replace("def test_child():", "def test_child(sys):")
+    assert _projected_dependency_inputs(graph, patch_path, shadowed)[1]

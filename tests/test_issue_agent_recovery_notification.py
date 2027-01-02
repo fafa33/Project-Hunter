@@ -2,22 +2,13 @@
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
 from types import SimpleNamespace
 
+import hunter_issue_agent_lifecycle as lifecycle
 import pytest
 
 from hunter.automation import issue_agent_control as control
 from hunter.automation import issue_agent_state as state
-
-SPEC = importlib.util.spec_from_file_location(
-    "hunter_issue_agent_lifecycle_notification_test",
-    Path(__file__).resolve().parents[1] / "scripts/hunter_issue_agent_lifecycle.py",
-)
-assert SPEC and SPEC.loader
-lifecycle = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(lifecycle)
 
 AUTH = "hunter-issue-agent-authorization:" + "a" * 64
 BRANCH = "issue-705-recovery"

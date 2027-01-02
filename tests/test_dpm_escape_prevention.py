@@ -226,12 +226,15 @@ def test_explicit_changed_path_is_not_recursive_prepublication_closure(tmp_path:
         (tmp_path / directory).mkdir()
     (tmp_path / "scripts/producer.py").write_text("VALUE = 1\n")
     (tmp_path / "scripts/consumer.py").write_text("from scripts.producer import VALUE\n")
-    (tmp_path / "tests/test_primary.py").write_text("def test_primary(): assert True\n")
+    (tmp_path / "tests/test_primary.py").write_text(
+        "def test_primary(): assert True\n" "def test_second_primary(): assert 1 + 1 == 2\n"
+    )
     (tmp_path / "tests/test_consumer.py").write_text(
         "from scripts.consumer import VALUE\ndef test_consumer(): assert False\n"
     )
     entries = [
         ("DFF-PRIMARY", "PO-PRIMARY", "scripts/producer.py", "tests/test_primary.py::test_primary"),
+        ("DFF-SECOND", "PO-SECOND", "scripts/producer.py", "tests/test_primary.py::test_second_primary"),
         ("DFF-OUTER", "PO-OUTER", "scripts/consumer.py", "tests/test_consumer.py::test_consumer"),
     ]
     registry = {
@@ -252,3 +255,18 @@ def test_explicit_changed_path_is_not_recursive_prepublication_closure(tmp_path:
     assert ci.obligations_main() == 0
     output = capsys.readouterr().out
     assert "test_primary" in output and "test_consumer" not in output
+    assert "test_second_primary" in output
+    record = json.loads(
+        next(
+            line.split("PASS: ", 1)[1]
+            for line in output.splitlines()
+            if line.startswith("[Hunter Preventive Obligations] PASS: {")
+        )
+    )
+    assert record["outcome"] == "passed"
+    assert {"PO-PRIMARY", "PO-SECOND"} <= set(record["obligations"])
+    assert "PO-OUTER" not in record["obligations"]
+    assert all(
+        row["tests"] > 0 and not any(row[k] for k in ("skipped", "failures", "errors")) for row in record["test_inputs"]
+    )
+    assert record["evidence_digest"] == ci.evidence_digest({k: v for k, v in record.items() if k != "evidence_digest"})

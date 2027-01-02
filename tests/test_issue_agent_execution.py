@@ -1861,3 +1861,226 @@ def test_giant_raw_input_still_rejects_at_the_ingress_without_compiling(tmp_path
         deployment.service().execute(_authorization_document(body=body))
     error = raised.value
     assert error.actual_bytes > error.maximum_input_bytes
+
+
+def _c1_contract_body(
+    history_size: int = 45000, *, omit_acceptance: bool = False, include_editable_necessity: bool = False
+) -> tuple[str, str]:
+    required = "## Mission\nExact current task.\n## Acceptance Criteria\n- Preserve all controls.\n"
+    history = "## Historical record\n" + "ز" * history_size + "\n"
+    scope = (
+        '<!-- hunter-task-scope-v1\n{"base_ref":"main","base_sha":"'
+        + "a" * 40
+        + '","branch_pattern":"issue-*","allowed_paths":["src/hunter/a.py"],"prohibited_paths":[]}\n-->\n'
+    )
+    if omit_acceptance:
+        mission, acceptance = required.split("## Acceptance Criteria", 1)
+        parts = [
+            (mission, "REQUIRED"),
+            ("## Acceptance Criteria" + acceptance, "HISTORY"),
+            (history, "HISTORY"),
+            (scope, "SCOPE"),
+        ]
+    else:
+        parts = [(required, "REQUIRED"), (history, "HISTORY"), (scope, "SCOPE")]
+    scoped_requirement = "## Authorized implementation\nUpdate src/hunter/a.py to fulfill the approved C1 scope.\n"
+    if include_editable_necessity:
+        parts.insert(len(parts) - 2, (scoped_requirement, "REQUIRED"))
+    source = "".join(text for text, _ in parts)
+    cursor = 0
+    ranges = []
+    for text, kind in parts:
+        data = text.encode("utf-8")
+        ranges.append(
+            {
+                "start": cursor,
+                "end": cursor + len(data),
+                "kind": kind,
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "reason": "explicit owner classification of original source",
+            }
+        )
+        if include_editable_necessity and text == scoped_requirement:
+            ranges[-1]["paths"] = ["src/hunter/a.py"]
+        cursor += len(data)
+    contract = {
+        "schema_version": "hunter-execution-contract-v1",
+        "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+        "ranges": ranges,
+        "objective": "Implement exact approved C1 scope.",
+    }
+    if include_editable_necessity:
+        contract["editable_paths"] = ["src/hunter/a.py"]
+    return source + "<!-- hunter-execution-contract-v1\n" + json.dumps(contract, ensure_ascii=False) + "\n-->", source
+
+
+@pytest.mark.parametrize("size", [23000, 45000, 80000])
+def test_c1_owner_contract_preserves_history_and_required_verbatim(size):
+    from hunter.automation.issue_agent_execution import resolve_issue_execution_contract
+
+    body, source = _c1_contract_body(size)
+    result = resolve_issue_execution_contract(body)
+    assert result is not None
+    assert result["source_sha256"] == hashlib.sha256(source.encode()).hexdigest()
+    assert (
+        result["required_text"] == "## Mission\nExact current task.\n## Acceptance Criteria\n- Preserve all controls.\n"
+    )
+    assert result["objective"] == "Implement exact approved C1 scope."
+    assert len(json.dumps(result, ensure_ascii=False).encode()) < 1200
+    assert resolve_issue_execution_contract(source) is None
+    with pytest.raises(IssueAgentAuthorizationError, match="source"):
+        resolve_issue_execution_contract(body.replace("Exact current task.", "Changed current task."))
+    bad, _ = _c1_contract_body(size, omit_acceptance=True)
+    with pytest.raises(IssueAgentAuthorizationError, match="governing"):
+        resolve_issue_execution_contract(bad)
+
+
+def test_c1_contract_is_bound_to_actual_owner_signed_issue():
+    from hunter.automation.issue_agent_execution import resolve_issue_execution_contract
+
+    body, source = _c1_contract_body(23000)
+    event = _event()
+    event["issue"]["body"] = body
+    auth = trigger.authorize_event(
+        event, expected_repository=REPOSITORY, owner_login=OWNER, authorization_label=ISSUE_AGENT_AUTHORIZATION_LABEL
+    )
+    signed = trigger.sign_authorization(auth, signing_key=ISSUER_SIGNING_KEY)
+    parsed = SignedIssueAgentAuthorization.from_json(signed.to_json())
+    assert parsed.authorization.issue_body == body
+    projected = json.loads(issue_agent_task_text(parsed.authorization))
+    assert projected["issue_body"] == resolve_issue_execution_contract(body)["required_text"]
+    assert projected["execution_contract"]["source_sha256"] == hashlib.sha256(source.encode()).hexdigest()
+    assert len(issue_agent_task_text(parsed.authorization).encode()) < 28672
+    # Source Handling intake retains authentic signed original, not just projected task.
+    assert "Historical record" in issue_agent_intake_reference(parsed.authorization).content
+    assert len(issue_agent_intake_reference(parsed.authorization).content.encode()) > 28672
+
+
+def test_c1_related_owner_contract_keeps_source_and_rejects_foreign_or_changed_comment():
+    from hunter.automation.issue_agent_execution import execution_contract_reference, resolve_issue_execution_contract
+
+    inline, source = _c1_contract_body(23000)
+    contract = inline[
+        inline.index("<!-- hunter-execution-contract-v1\n")
+        + len("<!-- hunter-execution-contract-v1\n") : inline.rindex("\n-->")
+    ]
+    pointer = {
+        "schema_version": "hunter-execution-contract-ref-v1",
+        "comment_id": 9001,
+        "owner_id": 123,
+        "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+        "contract_sha256": hashlib.sha256(contract.encode()).hexdigest(),
+    }
+    body = source + "<!-- hunter-execution-contract-ref-v1\n" + json.dumps(pointer) + "\n-->"
+    comment = {
+        "id": 9001,
+        "issue_url": f"https://api.github.com/repos/{REPOSITORY}/issues/{ISSUE_NUMBER}",
+        "user": {"login": OWNER, "id": 123},
+        "body": contract,
+    }
+    assert execution_contract_reference(body)["comment_id"] == 9001
+
+    def resolve(item):
+        return resolve_issue_execution_contract(
+            body, related_comment=item, repository=REPOSITORY, issue_number=ISSUE_NUMBER, owner_login=OWNER
+        )
+
+    assert resolve(comment)["required_text"] == resolve_issue_execution_contract(inline)["required_text"]
+    for bad in (
+        {**comment, "body": contract + " "},
+        {**comment, "issue_url": "https://api.github.com/repos/other/repo/issues/390"},
+        {**comment, "user": {"login": OWNER, "id": 124}},
+        {**comment, "user": {"login": "other", "id": 123}},
+    ):
+        with pytest.raises(IssueAgentAuthorizationError, match="related"):
+            resolve(bad)
+    with pytest.raises(IssueAgentAuthorizationError, match="related"):
+        resolve(None)
+
+
+def test_532_verified_runtime_capacity_is_model_neutral_and_fail_closed():
+    from dataclasses import replace
+
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        VerifiedRuntimeCapacity,
+        runtime_engineering_profile,
+    )
+
+    evidence = VerifiedRuntimeCapacity(
+        model_identity="provider/model@version",
+        runtime_identity="runtime@version",
+        tokenizer_identity="verified-byte-tokenizer@version",
+        context_tokens=100_000,
+        effective_context_tokens=95_000,
+        overhead_tokens=10_000,
+        response_tokens=20_000,
+        tokens_per_utf8_byte_upper_bound=1,
+        evidence_sha256="1" * 64,
+        invocation_sha256="2" * 64,
+        observed_at="2026-12-28T10:00:00+00:00",
+        valid_until="2026-12-29T10:00:00+00:00",
+    )
+    profile = runtime_engineering_profile(evidence)
+    assert profile.capability.available_input_bytes == 65_000
+    assert (
+        runtime_engineering_profile(replace(evidence, model_identity="other/model@version")).profile_identity
+        != profile.profile_identity
+    )
+    assert (
+        runtime_engineering_profile(replace(evidence, evidence_sha256="3" * 64)).profile_identity
+        != profile.profile_identity
+    )
+    assert VerifiedRuntimeCapacity.from_document(evidence.document()) == evidence
+    assert "native_admission_identity" not in evidence.document()
+    native = replace(
+        evidence,
+        tokenizer_identity=None,
+        context_tokens=None,
+        effective_context_tokens=None,
+        overhead_tokens=None,
+        response_tokens=None,
+        tokens_per_utf8_byte_upper_bound=None,
+        native_admission_identity="trusted-runtime-admission@fixture",
+        native_prompt_bytes=65_000,
+        native_response_reserve_bytes=20_000,
+    )
+    native_profile = runtime_engineering_profile(native)
+    assert native_profile.capability.available_input_bytes == 65_000
+    assert native_profile.capability.reserved_completion_bytes == 20_000
+    assert "tokenizer_identity" not in native.document()
+    assert VerifiedRuntimeCapacity.from_document(native.document()) == native
+    assert native.identity != evidence.identity
+    with pytest.raises(ValueError):
+        replace(native, native_response_reserve_bytes=0)
+    with pytest.raises(ValueError):
+        replace(native, tokenizer_identity="mixed-mechanisms")
+    with pytest.raises(ValueError):
+        VerifiedRuntimeCapacity.from_document({**native.document(), "overhead_tokens": 1})
+    with pytest.raises(ValueError):
+        replace(evidence, tokenizer_identity="")
+    with pytest.raises(ValueError):
+        replace(evidence, effective_context_tokens=100_001)
+    with pytest.raises(ValueError):
+        replace(evidence, overhead_tokens=80_000)
+    with pytest.raises(ValueError):
+        VerifiedRuntimeCapacity.from_document({**evidence.document(), "untrusted": True})
+
+
+def test_532_legacy_production_composition_refuses_unbound_runtime_before_dispatch(monkeypatch):
+    from types import SimpleNamespace
+
+    from hunter.automation.issue_agent_execution import (
+        GovernedIssueAgentExecutionService,
+        IssueAgentConfigurationError,
+        IssueAgentExecutionConfiguration,
+    )
+
+    monkeypatch.setattr(
+        IssueAgentExecutionConfiguration, "from_environment", lambda *_: SimpleNamespace(runtime_capacity=None)
+    )
+    with pytest.raises(IssueAgentConfigurationError, match="capacity-bound Lifecycle"):
+        GovernedIssueAgentExecutionService.from_environment(
+            provenance_resolver=lambda *_: pytest.fail("must refuse before source handling or provider"),
+            environ={},
+            expected_lineage={"prompt_sha256": "1" * 64, "dpm_context_sha256": "2" * 64},
+        )

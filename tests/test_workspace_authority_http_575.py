@@ -229,3 +229,26 @@ def test_client_fails_closed_during_outage_and_recovers_after_restart(tmp_path: 
         restarted.shutdown()
         restarted.server_close()
         thread.join(timeout=3)
+
+
+def test_b4_socket_peer_and_durable_ack(tmp_path):
+    import os
+    import socket
+
+    import hunter_workspace_authority_server as owner_server
+
+    backend = owner_server.WorkspaceSQLiteBackend(tmp_path / "authority.sqlite", authority_key=b"k" * 32)
+    queue = owner_server.CanonicalizationWakeQueue(backend)
+    client, accepted = socket.socketpair()
+    with client, accepted:
+        client.sendall(b"7001 8002 1\n")
+        client.shutdown(socket.SHUT_WR)
+        assert not owner_server.accept_wake(accepted, queue, reader_uid=os.geteuid() + 1)
+        assert queue.pending() == []
+    client, accepted = socket.socketpair()
+    with client, accepted:
+        client.sendall(b"7001 8002 1\n")
+        client.shutdown(socket.SHUT_WR)
+        assert owner_server.accept_wake(accepted, queue, reader_uid=os.geteuid())
+        assert client.recv(32) == b"ACCEPTED\n"
+    assert owner_server.CanonicalizationWakeQueue(backend).pending() == [(7001, 8002, 1)]

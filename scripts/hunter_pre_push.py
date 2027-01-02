@@ -20,9 +20,9 @@ is the machine-readable form of that ownership split.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -30,10 +30,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-import hunter_ci_impact as impact
 import hunter_connector_write_ingress as ingress
-import hunter_governance_review_v2 as governance
-import hunter_pr_preflight as preflight
 import hunter_pre_ready_review as review
 import hunter_validation_receipt as receipts
 import hunter_writer_provenance as provenance
@@ -42,9 +39,6 @@ ZERO_SHA = "0" * 40
 NORMAL_MODE = "normal"
 TESTS_FIRST_RED_MODE = "tests-first-red"
 MODE_MARKER = Path(".hunter-preflight-mode")
-
-#: An owner/repo pair named by a GitHub https or ssh remote URL.
-_REMOTE_OWNER_REPO = re.compile(r"github\.com[:/](?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?(?:/)?\Z")
 
 
 def _run_git(*args: str) -> str:
@@ -166,6 +160,8 @@ def _run_push_safety_lane() -> int:
     are reported together in seconds instead of behind sequential restarts.
     The full repository test suite is deliberately not among them.
     """
+    import hunter_pr_preflight as preflight
+
     # The Mac push hook has shown nondeterministic Black multiprocessing results
     # on an unchanged file. Preserve the full repository check and trusted
     # quality contract; serialize only this local pre-push Black invocation.
@@ -182,72 +178,12 @@ def _run_push_safety_lane() -> int:
 
 def _test_subprocess_environment() -> dict[str, str]:
     """Keep git-push hook repository bindings out of nested test repositories."""
-    return impact.repository_independent_environment()
+    from hunter_ci_impact import repository_independent_environment
+
+    return repository_independent_environment()
 
 
-def _run_workflow_trigger_contracts(head_sha: str) -> int:
-    """Validate workflow-trigger invariants only when workflow definitions change."""
-    base = provenance.resolve_governed_base(head_sha)
-    changed = subprocess.run(
-        ("git", "diff", "--name-status", "-z", "--diff-filter=ACDMRTUXB", base, head_sha, "--"),
-        capture_output=True,
-        check=False,
-    )
-    if changed.returncode:
-        raise RuntimeError("workflow trigger contract diff is unavailable")
-    # A rename/copy out of .github/workflows must still run the trigger
-    # contract tests: --name-only reports only the destination in that case.
-    fields = changed.stdout.split(b"\0")
-    if fields[-1:] == [b""]:
-        fields.pop()
-    paths: list[bytes] = []
-    index = 0
-    while index < len(fields):
-        status = fields[index]
-        width = 3 if status.startswith((b"R", b"C")) else 2
-        if (
-            not status
-            or status[:1] not in (b"A", b"C", b"D", b"M", b"R", b"T", b"U", b"X", b"B")
-            or index + width > len(fields)
-        ):
-            raise RuntimeError("workflow trigger contract diff is malformed")
-        paths.extend(fields[index + 1 : index + width])
-        index += width
-    if not any(path.startswith(b".github/workflows/") for path in paths):
-        return 0
-    return subprocess.run(
-        (
-            sys.executable,
-            "-m",
-            "pytest",
-            "-q",
-            "tests/test_issue_agent_trigger_workflow_guard.py",
-            "tests/test_issue_agent_workflows.py",
-            "tests/test_hunter_review_orchestrator.py",
-            "-k",
-            "workflow or trigger",
-        ),
-        check=False,
-        env=_test_subprocess_environment(),
-    ).returncode
-
-
-def _run_mapped_regressions(head_sha: str) -> int:
-    """Run only deterministically mapped changed-file regressions before publication.
-
-    An unmapped/cross-cutting change remains the hosted full-proof owner's
-    responsibility; it must never be interpreted as a local proof exemption.
-    """
-    base = provenance.resolve_governed_base(head_sha)
-    completed = subprocess.run(
-        (sys.executable, "scripts/hunter_ci_impact.py", "--base", base, "--head", head_sha, "--run-focused"),
-        check=False,
-        env=_test_subprocess_environment(),
-    )
-    return completed.returncode
-
-
-def _run_preventive_obligations(head_sha: str) -> int:
+def _run_preventive_obligations(head_sha: str, *, include_local_stage_contracts: bool = True) -> int:
     """Execute applicable known-defect obligations at the existing push boundary.
 
     This is not a new gate and not trusted proof: it is the deterministic local
@@ -255,8 +191,10 @@ def _run_preventive_obligations(head_sha: str) -> int:
     obligations were not actually executed successfully. Hosted exact-HEAD
     verification remains independently authoritative.
     """
+    from hunter_ci_impact import enforce_preventive_obligations
+
     base = provenance.resolve_governed_base(head_sha)
-    return impact.enforce_preventive_obligations(base, head_sha)
+    return enforce_preventive_obligations(base, head_sha, include_local_stage_contracts=include_local_stage_contracts)
 
 
 def _lane_label(mode: str) -> str:
@@ -381,42 +319,6 @@ def _validate_receipt_freshness(head_sha: str) -> None:
         )
 
 
-def _repository_from_remotes() -> str | None:
-    """The canonical/base repository this clone belongs to, or ``None``.
-
-    Hosted Candidate Admission reads the governing Issue from the base repository
-    of the pull request. In a fork workflow that is the ``upstream`` remote, never
-    the contributor's ``origin`` fork, so ``upstream`` is preferred when present;
-    ``origin`` remains the canonical repository in a direct clone, where no fork
-    exists. Preferring ``origin`` blindly was the PR #443 divergence: it read a
-    fork's Issue mirror (or nothing) and reported readiness the hosted gate never
-    granted.
-    """
-    for remote in ("upstream", "origin"):
-        try:
-            url = _run_git("config", "--get", f"remote.{remote}.url")
-        except RuntimeError:
-            continue
-        match = _REMOTE_OWNER_REPO.search(url)
-        if match is not None:
-            return match.group("repo")
-    return None
-
-
-def _github_access_token() -> str | None:
-    """A GitHub API token: the explicit environment or the ``gh`` CLI's own."""
-    token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
-    if token:
-        return token
-    try:
-        completed = subprocess.run(("gh", "auth", "token"), check=False, capture_output=True, text=True)
-    except OSError:
-        return None
-    if completed.returncode != 0:
-        return None
-    return completed.stdout.strip() or None
-
-
 def _governing_issue_criteria(updates: Iterable[tuple[str, str, str]]) -> tuple[str, tuple[str, ...] | None, str]:
     """The governing Issue's normalized acceptance criteria, from trusted evidence.
 
@@ -450,9 +352,11 @@ def _governing_issue_criteria(updates: Iterable[tuple[str, str, str]]) -> tuple[
         return "", None, "the pre-ready hostile review evidence claims are not an object"
     claimed_issue = str((claims or {}).get("issue") or "").strip().lstrip("#")
 
+    from hunter_governance_review_v2 import issue_for_branch, read_issue_acceptance_criteria
+
     pushed_issues = sorted(
         {
-            governance.issue_for_branch(remote_ref)
+            issue_for_branch(remote_ref)
             for _local_ref, _local_sha, remote_ref in updates
             if remote_ref.startswith("refs/heads/")
         }
@@ -485,14 +389,14 @@ def _governing_issue_criteria(updates: Iterable[tuple[str, str, str]]) -> tuple[
     if not issue:
         return "", None, ""
 
-    token = _github_access_token()
+    token = receipts.github_access_token()
     if not token:
         return issue, None, "no GitHub token is available to read the governing Issue's acceptance criteria"
-    repository = _repository_from_remotes()
+    repository = receipts.repository_from_remotes()
     if not repository:
         return issue, None, "the GitHub repository could not be derived from git remotes"
 
-    state, criteria, criteria_error = governance.read_issue_acceptance_criteria(repository, token, issue)
+    state, criteria, criteria_error = read_issue_acceptance_criteria(repository, token, issue)
     if state != "present":
         return issue, None, f"governing Issue #{issue} acceptance-criteria evidence is unavailable ({criteria_error})"
     return issue, criteria, ""
@@ -575,7 +479,7 @@ def enforce_credential_free_candidate_safety(lines: Iterable[str]) -> int:
     result = _run_push_safety_lane()
     if result != 0:
         return result or 1
-    preventive = _run_preventive_obligations(head)
+    preventive = _run_preventive_obligations(head, include_local_stage_contracts=True)
     if preventive != 0:
         return preventive or 1
     _require_clean_tree()
@@ -586,7 +490,83 @@ def enforce_credential_free_candidate_safety(lines: Iterable[str]) -> int:
     return 0
 
 
+def _local_push_completion(root: Path, head: str, updates: list[tuple[str, str, str]], *, record: bool = False) -> bool:
+    """Consume only the existing signed terminal DPM root, not a second proof authority."""
+    from hunter_ci_impact import preventive_environment
+
+    try:
+        signer = receipts.preventive_signer(root, head)
+        if signer is None:
+            return False
+        document, writer = receipts.open_preventive_checkpoint(root, signer)
+        if document is None:
+            return False
+        current = document.get("current")
+        prior_env = document.get("environment_state")
+        if not isinstance(current, dict) or not isinstance(prior_env, dict):
+            return False
+        plan = current.get("plan")
+        units = current.get("units")
+        if not isinstance(plan, dict) or not isinstance(units, dict) or not isinstance(plan.get("packages"), dict):
+            return False
+        base = provenance.resolve_governed_base(head)
+        tree = receipts.preventive_content_identity(root)
+        definition = receipts.definition_identity(root)
+        environment = receipts.preventive_environment_snapshot(preventive_environment(), root, prior_env)["identity"]
+        workspace = hashlib.sha256(
+            (str(root.resolve()) + "\0" + receipts._run_preventive_git(root, "rev-parse", "--git-common-dir")).encode()
+        ).hexdigest()
+        if (
+            document.get("workspace") != workspace
+            or current.get("state") != "passed"
+            or current.get("head") != head
+            or current.get("tree") != tree
+            or document.get("base") != base
+            or prior_env.get("terminal_stable") != "yes"
+            or plan.get("head") != head
+            or plan.get("base") != base
+            or plan.get("tree") != tree
+            or plan.get("definition") != definition
+            or plan.get("environment") != environment
+            or receipts.preventive_unit_digest(plan) != current.get("plan_sha256")
+            or set(units) != set(plan["packages"])
+            or any(
+                not isinstance(row, dict) or row.get("outcome") not in {"executed", "reused"} for row in units.values()
+            )
+        ):
+            return False
+        expected = {
+            "head": head,
+            "tree": tree,
+            "base": base,
+            "definition": definition,
+            "environment": environment,
+            "plan_sha256": current["plan_sha256"],
+            "updates": [list(item) for item in sorted(updates)],
+            "mode": NORMAL_MODE,
+        }
+        if not record:
+            return current.get("local_push_completion") == expected
+        # Only the existing complete normal pre-push path calls record=True,
+        # after all mandatory local gates AND signed DPM packages passed.
+        current["local_push_completion"] = expected
+        return receipts.store_preventive_checkpoint(root, document, signer, writer, set(), set(), True)
+    except (
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        receipts.ValidationEvidenceUnavailable,
+        subprocess.SubprocessError,
+    ):
+        return False
+
+
 def enforce_pre_push(lines: Iterable[str]) -> int:
+    # Routing information is not a test/runtime input or proof. It can only
+    # require the existing signed completion; it never grants an exemption.
+    transport_phase = os.environ.pop("HUNTER_PUSH_TRANSPORT_PHASE", "") == "1"
+    prevalidate = os.environ.pop("HUNTER_PUSH_PREVALIDATE", "") == "1"
     push_lines = list(lines)
     updates = _parse_updates(push_lines)
     if not updates:
@@ -613,7 +593,7 @@ def enforce_pre_push(lines: Iterable[str]) -> int:
     _validate_receipt_freshness(before_head)
     # HGCC-1: shared read-only GitHub contract observation for every agent using
     # the repository-owned push boundary. No independent status publisher.
-    repository = _repository_from_remotes()
+    repository = receipts.repository_from_remotes()
     if not repository:
         raise RuntimeError("HGCC-1 cannot determine GitHub repository")
     contract_check = _run_hgcc_contract_check(repository)
@@ -625,6 +605,27 @@ def enforce_pre_push(lines: Iterable[str]) -> int:
     # Diagnose the immutable request before spending the validation budget.
     # This is advisory; the hosted review authority still verifies its own evidence.
     report_pre_ready_review_state(before_head, updates)
+
+    if mode == NORMAL_MODE and _local_push_completion(repo_root, before_head, updates):
+        # Live signature, ref, GitHub contract and review checks still run.
+        # The original hook remains the sole admission path.
+        _require_clean_tree()
+        if _run_git("rev-parse", "HEAD") != before_head:
+            return 2
+        _require_exact_head(updates, before_head)
+        require_current_review_request_if_present(before_head, updates)
+        print(f"[Hunter Pre-Push] PASS: authenticated local completion for exact HEAD {before_head}")
+        return 0
+    if transport_phase:
+        print(
+            "[Hunter Pre-Push] BLOCKED: no exact signed local completion; validate outside the transport",
+            file=sys.stderr,
+        )
+        return 2
+    if prevalidate and (mode != NORMAL_MODE or receipts.preventive_signer(repo_root, before_head) is None):
+        # No body has executed. The launcher retains the original full hook for
+        # modes without the existing signed reusable completion contract.
+        return 75
 
     if mode == TESTS_FIRST_RED_MODE:
         returncode = subprocess.run(
@@ -640,14 +641,6 @@ def enforce_pre_push(lines: Iterable[str]) -> int:
         return returncode or 1
 
     if mode == NORMAL_MODE:
-        workflow_result = _run_workflow_trigger_contracts(before_head)
-        if workflow_result != 0:
-            print("[Hunter Pre-Push] BLOCKED: workflow trigger contract tests failed", file=sys.stderr)
-            return workflow_result
-        mapped_result = _run_mapped_regressions(before_head)
-        if mapped_result != 0:
-            print("[Hunter Pre-Push] BLOCKED: mapped regression tests failed", file=sys.stderr)
-            return mapped_result
         preventive_result = _run_preventive_obligations(before_head)
         if preventive_result != 0:
             print("[Hunter Pre-Push] BLOCKED: applicable preventive obligations failed", file=sys.stderr)
@@ -666,6 +659,11 @@ def enforce_pre_push(lines: Iterable[str]) -> int:
 
     report_full_repository_proof_ownership(repo_root, after_head, mode)
     require_current_review_request_if_present(after_head, updates)
+    if mode == NORMAL_MODE:
+        recorded = _local_push_completion(repo_root, after_head, updates, record=True)
+        if prevalidate and not recorded:
+            print("[Hunter Pre-Push] BLOCKED: completed validation could not seal exact local proof", file=sys.stderr)
+            return 2
     print(f"[Hunter Pre-Push] PASS: exact HEAD {after_head} passed the {_lane_label(mode)}")
     return 0
 

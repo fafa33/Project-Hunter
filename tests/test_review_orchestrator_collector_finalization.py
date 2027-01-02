@@ -579,6 +579,14 @@ def test_reconcile_published_states_are_still_believed(monkeypatch):
     )
     state, cycle, _ = orchestrator.read_cycle(REPOSITORY, "token", PR, HEAD)
     assert state == "present" and cycle is not None and cycle.state == "REVIEW_TIMED_OUT"
+    _status_world(
+        monkeypatch,
+        state="REVIEW_TIMED_OUT",
+        run_path=".github/workflows/hunter-merge-readiness.yml",
+        event="workflow_run",
+    )
+    state, cycle, _ = orchestrator.read_cycle(REPOSITORY, "token", PR, HEAD)
+    assert state == "absent" and cycle is None
 
 
 # --- The wiring that makes the finalization run ---------------------------------------------------------------------
@@ -647,3 +655,96 @@ def test_collector_finalization_requires_trusted_attempt_environment(monkeypatch
     monkeypatch.setenv("GITHUB_RUN_ATTEMPT", "2")
     assert "run_attempt" in harness.run()
     assert harness.published == []
+
+
+def test_532_complete_independent_review_aggregates_findings_without_early_clear(monkeypatch):
+    import hunter_reviewer_collector as collector
+
+    agent = next(a for a in _agents() if a["id"] == "codex")
+    backend = collector.GitHubBackend(REPOSITORY, "fixture-token", PR, HEAD, CLAIMS, RUN_ID, 1)
+    trigger = {"id": 41, "created_at": "2026-12-30T09:00:00Z", "collector_run_id": RUN_ID}
+    login = {"login": "chatgpt-codex-connector[bot]"}
+    first = {
+        "id": 51,
+        "user": login,
+        "created_at": "2026-12-30T09:01:00Z",
+        "body": "First independently actionable finding: missing exact-head proof in consumer.",
+    }
+    second = {
+        "id": 52,
+        "user": login,
+        "created_at": "2026-12-30T09:02:00Z",
+        "body": "Second independently actionable finding: writer provenance can be incorrectly bound.",
+    }
+
+    def summary(status, created):
+        return {
+            "id": 53,
+            "user": login,
+            "created_at": created,
+            "body": "<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 "
+            + json.dumps({"code_review": {"commit_sha": HEAD, "status": status}})
+            + " -->\n<details><summary>Codex Review Summary</summary></details>",
+        }
+
+    comments = [first, summary("running", "2026-12-30T09:01:30Z")]
+    monkeypatch.setattr(collector, "_pages", lambda *_a: [] if _a[2].endswith("/reviews") else comments)
+    assert backend.response_state(agent, trigger) == "waiting"
+    assert trigger["finding_comment_ids"] == [51]
+    assert trigger["incomplete_findings"] is True
+    comments[:] = [first, second, summary("completed", "2026-12-30T09:03:00Z")]
+    assert backend.response_state(agent, trigger) == "blocking"
+    assert trigger["finding_comment_ids"] == [51, 52]
+    assert trigger["incomplete_findings"] is False
+    # Incomplete summary alone cannot create a clear or complete verdict.
+    empty = {"id": 42, "created_at": trigger["created_at"], "collector_run_id": RUN_ID}
+    comments[:] = [summary("running", "2026-12-30T09:01:00Z")]
+    assert backend.response_state(agent, empty) == "waiting"
+    body = collector.trigger_body(HEAD, CLAIMS, agent, RUN_ID, 1, 1)
+    assert "Continue after each independent finding" in body
+    assert "review is partial" in body
+    assert collector.parse_native_trigger(body) == collector.parse_native_trigger(
+        body.replace(collector.REVIEW_COMPLETION_INSTRUCTION, "", 1)
+    )
+
+
+def test_532_incomplete_review_with_findings_is_never_exhaustion_or_clear():
+    import hunter_reviewer_collector as collector
+
+    agent = dict(next(a for a in _agents() if a["id"] == "codex"), review_timeout_seconds=35)
+    pool = dict(_pool(), agents=(agent,))
+
+    class Backend:
+        def __init__(self):
+            self.clock = 0.0
+            self.polls = 0
+
+        def head(self):
+            return HEAD
+
+        def now(self):
+            return self.clock
+
+        def sleep(self, seconds):
+            self.clock += seconds
+
+        def trigger(self, *_a):
+            return {"id": 99, "created_at": "2026-12-30T09:00:00Z"}
+
+        def response_state(self, _agent, trigger):
+            self.polls += 1
+            trigger["incomplete_findings"] = True
+            trigger["finding_comment_ids"] = list(range(100, 100 + self.polls))
+            return "waiting"
+
+        def acknowledged(self, *_a):
+            return True
+
+    backend = Backend()
+    records = collector.collect_attempts(pool, HEAD, backend)
+    assert backend.polls > 1
+    assert len(records) == 1
+    assert records[0]["outcome"] == "blocking"
+    assert records[0]["reason_code"] == "INCOMPLETE_REVIEW_WITH_FINDINGS"
+    assert records[0]["review_completed"] is False
+    assert records[0]["finding_comment_ids"] == list(range(100, 100 + backend.polls))

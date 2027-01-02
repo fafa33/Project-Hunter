@@ -79,7 +79,7 @@ def load_trust(path: str | Path | None = None) -> EvidenceTrust:
     entries = document["public_keys"]
     if not isinstance(entries, dict) or not entries:
         raise CapitalFlowEvidenceError("capital-flow evidence trust pins no public keys")
-    from hunter.automation.issue_agent_state import public_key_id
+    from hunter.record_signing import public_key_id
 
     keys: dict[str, Ed25519PublicKey] = {}
     for declared_id, value in entries.items():
@@ -95,7 +95,7 @@ def load_trust(path: str | Path | None = None) -> EvidenceTrust:
 
 
 def write_trust_document(path: str | Path, private_key: Ed25519PrivateKey) -> None:
-    from hunter.automation.issue_agent_state import public_key_id
+    from hunter.record_signing import public_key_id
 
     public = private_key.public_key()
     key_id = public_key_id(public)
@@ -229,7 +229,7 @@ def sign_observation(
     *,
     verification_timestamp: datetime | None = None,
 ) -> dict[str, Any]:
-    from hunter.automation.issue_agent_state import sign_record
+    from hunter.record_signing import sign_record
 
     verified_at = verification_timestamp or row.receipt_verified_at
     if verified_at is None:
@@ -258,7 +258,7 @@ def verify_observation(
     pool: DexPoolConfig | None = None,
     config: OnChainConfig | None = None,
 ) -> RawOnChainObservation:
-    from hunter.automation.issue_agent_state import LedgerError, canonical_json, verify_record_signature
+    from hunter.record_signing import LedgerError, canonical_json, verify_record_signature
 
     observation = as_observation(row)
     candidates = [
@@ -360,8 +360,8 @@ def _verified_rows(
     as_of: datetime | None,
     resolver: Callable[[RawOnChainObservation, OnChainConfig, str], tuple[Any, DexPoolConfig | None] | None],
 ) -> tuple[RawOnChainObservation, ...]:
-    from hunter.automation.issue_agent_state import canonical_json
     from hunter.onchain.repository import OnChainRepository
+    from hunter.record_signing import canonical_json
 
     cutoff = as_of or datetime.now(UTC)
     try:

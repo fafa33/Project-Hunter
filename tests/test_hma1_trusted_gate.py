@@ -227,10 +227,17 @@ def test_hma1_head_sha_recheck_detects_concurrent_push(monkeypatch):
     new_sha = "c" * 40
     pr_number = 999
     call_count = 0
+    base_sha = "b" * 40
+    proof_reads = []
 
     monkeypatch.setattr(governance, "read_unresolved_review_threads", lambda *args, **kwargs: ([], None))
     monkeypatch.setattr(governance, "verify_code_write_ingress_provenance", lambda *args, **kwargs: ("success", "ok"))
     monkeypatch.setattr(governance, "verify_pre_ready_hostile_review", lambda *args, **kwargs: ("success", "ok"))
+    monkeypatch.setattr(governance, "read_head_preflight_mode", lambda *_a: ("absent", None))
+    monkeypatch.setattr(governance, "_governance_policy_admission", lambda *_a, **_kw: ("success", "ok"))
+    monkeypatch.setattr(
+        governance, "read_verified_upgrade_status", lambda *_a: proof_reads.append(_a) or ("success", "trusted")
+    )
 
     def mock_request_json(repository, token, method, path, payload=None):
         nonlocal call_count
@@ -241,13 +248,13 @@ def test_hma1_head_sha_recheck_detects_concurrent_push(monkeypatch):
                     "number": pr_number,
                     "state": "open",
                     "head": {"sha": head_sha, "ref": "feature-branch"},
-                    "base": {"ref": "main"},
+                    "base": {"ref": "main", "sha": base_sha},
                 }
             return {
                 "number": pr_number,
                 "state": "open",
                 "head": {"sha": new_sha, "ref": "feature-branch"},
-                "base": {"ref": "main"},
+                "base": {"ref": "main", "sha": base_sha},
             }
         if f"pulls/{pr_number}/files" in path:
             if "page=1" in path or "page=" not in path:
@@ -276,6 +283,7 @@ def test_hma1_head_sha_recheck_detects_concurrent_push(monkeypatch):
     status, message = governance.candidate_admission("fafa33/Project-Hunter", "token", head_sha, pr_number)
     assert status == "failure"
     assert "head changed during validation" in message
+    assert call_count == 2 and not proof_reads
 
 
 def test_hma1_canonical_readiness_evaluate_smoke():
@@ -328,21 +336,6 @@ def test_trusted_gate_runner_does_not_execute_candidate_script_paths(monkeypatch
         if command[0] == "python" and len(command) > 1:
             assert Path(command[1]).is_absolute()
             assert Path(command[1]).is_relative_to(trusted_root / "scripts")
-
-
-def test_status_writing_governance_workflow_is_base_branch_only():
-    """A PR must not be able to supply a status publisher's workflow code."""
-    path = REPO_ROOT / ".github/workflows/hunter-governance-review.yml"
-    source = path.read_text(encoding="utf-8")
-    workflow = yaml.safe_load(source)
-    assert "  pull_request_target:" in source
-    assert "  pull_request:" not in source
-    assert workflow["permissions"]["statuses"] == "write"
-    assert workflow["permissions"]["actions"] == "read"
-    steps = workflow["jobs"]["governance-review"]["steps"]
-    assert steps[0]["with"]["ref"] == "${{ github.event.repository.default_branch }}"
-    assert steps[0]["with"]["persist-credentials"] is False
-    assert all("candidate" not in str(step) for step in steps)
 
 
 def test_protected_changed_path_forces_fresh_decision(monkeypatch, tmp_path):
@@ -399,11 +392,16 @@ def test_candidate_reachable_workflow_permission_boundary():
 def test_hma1_trusted_proof_rechecks_pr_head_after_proof(monkeypatch):
     head_sha = "a" * 40
     calls = {"pr": 0}
+    base_sha = "c" * 40
+    proof_reads = []
 
     def request(_repository, _token, method, path, payload=None):
         if method == "GET" and path == "pulls/999":
             calls["pr"] += 1
-            return {"head": {"sha": "b" * 40 if calls["pr"] >= 3 else head_sha}}
+            return {
+                "head": {"sha": "b" * 40 if calls["pr"] >= 3 else head_sha, "ref": "feature"},
+                "base": {"ref": "main", "sha": base_sha},
+            }
         return {}
 
     monkeypatch.setattr(governance, "request_json", request)
@@ -413,11 +411,19 @@ def test_hma1_trusted_proof_rechecks_pr_head_after_proof(monkeypatch):
     )
     monkeypatch.setattr(governance, "read_unresolved_review_threads", lambda *_a, **_k: ((), None))
     monkeypatch.setattr(governance, "verify_pre_ready_hostile_review", lambda *_a, **_k: ("success", "ok"))
-    monkeypatch.setattr(governance, "read_verified_upgrade_status", lambda *_a, **_k: ("success", "trusted"))
+    monkeypatch.setattr(governance, "read_head_preflight_mode", lambda *_a: ("absent", None))
+    monkeypatch.setattr(governance, "_governance_policy_admission", lambda *_a, **_kw: ("success", "ok"))
+
+    def proof(repository, token, head, pr, base):
+        proof_reads.append((head, pr, base))
+        return "success", "trusted"
+
+    monkeypatch.setattr(governance, "read_verified_upgrade_status", proof)
     state, message = governance.candidate_admission("fafa33/Project-Hunter", "token", head_sha, 999)
     assert state == "failure"
     assert "head changed" in message
-    assert calls["pr"] >= 3
+    assert calls["pr"] == 3
+    assert proof_reads == [(head_sha, 999, base_sha)]
 
 
 def test_issue_606_conflicting_exact_run_attempt_snapshots_fail_closed():

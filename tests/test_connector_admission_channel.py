@@ -135,6 +135,27 @@ def _signed_commit(sha: str = HEAD, signer: str = CLONE_SIGNER) -> dict:
 
 
 TRUSTED_RUN_ID = 211
+TRUSTED_VALIDATION_JOB_ID = 212
+# Independent fixture for the existing protected publisher's Base-bound v2
+# receipt. The candidate must still rederive every ingress claim and verify
+# the actual run/attempt/job; the fixture supplies no authority by itself.
+TRUSTED_RECEIPT_CLAIMS = {
+    "schema": "hunter.trusted-candidate-outcome/2",
+    "repository": "fafa33/Project-Hunter",
+    "pr": PR_NUMBER,
+    "head_sha": HEAD,
+    "base_sha": BASE_TIP,
+    "workflow": core.TRUSTED_UPGRADE_WORKFLOW_PATH,
+    "run_id": TRUSTED_RUN_ID,
+    "run_attempt": 1,
+    "validation_attempt": 1,
+    "job_id": TRUSTED_VALIDATION_JOB_ID,
+    "conclusion": "success",
+    "provenance": "github-actions-api",
+}
+TRUSTED_RECEIPT_DIGEST = hashlib.sha256(
+    json.dumps(TRUSTED_RECEIPT_CLAIMS, sort_keys=True, separators=(",", ":")).encode()
+).hexdigest()
 HOSTED_PROOF = [
     {
         "id": 11,
@@ -142,6 +163,10 @@ HOSTED_PROOF = [
         "state": "success",
         "creator": {"login": core.TRUSTED_STATUS_CREATOR, "type": "Bot"},
         "target_url": f"https://github.com/fafa33/Project-Hunter/actions/runs/{TRUSTED_RUN_ID}",
+        "description": (
+            f"Trusted proof success; attempt=1; validation=1; job={TRUSTED_VALIDATION_JOB_ID}; "
+            f"sha256={TRUSTED_RECEIPT_DIGEST}"
+        ),
     }
 ]
 TRUSTED_UPGRADE_RUN = {
@@ -152,7 +177,22 @@ TRUSTED_UPGRADE_RUN = {
     "head_sha": HEAD,
     "status": "completed",
     "conclusion": "success",
-    "pull_requests": [{"number": PR_NUMBER, "head": {"sha": HEAD}}],
+    "run_attempt": 1,
+    "head_repository": {"full_name": "fafa33/Project-Hunter"},
+    "pull_requests": [{"number": PR_NUMBER, "head": {"sha": HEAD}, "base": {"ref": "main", "sha": BASE_TIP}}],
+}
+TRUSTED_VALIDATION_JOBS = {
+    "total_count": 1,
+    "jobs": [
+        {
+            "id": TRUSTED_VALIDATION_JOB_ID,
+            "name": "Trusted Candidate Preflight Validation",
+            "run_id": TRUSTED_RUN_ID,
+            "run_attempt": 1,
+            "status": "completed",
+            "conclusion": "success",
+        }
+    ],
 }
 SUCCESSFUL_BRANCH_RUN = {
     "head_sha": HEAD,
@@ -235,7 +275,7 @@ def _admission(
         if path.startswith(f"pulls/{PR_NUMBER}"):
             return {
                 "head": {"ref": head_ref, "sha": HEAD},
-                "base": {"ref": "main"},
+                "base": {"ref": "main", "sha": BASE_TIP},
                 "user": {"login": CONNECTOR},
             }
         if path.startswith(f"contents/{core.CODE_WRITE_POLICY_RELATIVE_PATH}"):
@@ -251,6 +291,8 @@ def _admission(
             return statuses if statuses is not None else HOSTED_PROOF
         if path == f"actions/runs/{TRUSTED_RUN_ID}":
             return trusted_run if trusted_run is not None else TRUSTED_UPGRADE_RUN
+        if path == f"actions/runs/{TRUSTED_RUN_ID}/attempts/1/jobs?per_page=100":
+            return TRUSTED_VALIDATION_JOBS
         if "actions/runs" in path:
             requested_head = _requested_head_sha(path)
             if requested_head in missing_push_shas:

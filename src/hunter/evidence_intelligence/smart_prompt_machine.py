@@ -262,6 +262,11 @@ class PromptContextCompiler:
         self._clock = clock or SystemClock()
 
     def compile(self, request: PromptBuildRequest) -> PromptCompilationResult:
+        return self._compile(request)
+
+    def _compile(
+        self, request: PromptBuildRequest, *, governed_context: dict[str, object] | None = None
+    ) -> PromptCompilationResult:
         if not isinstance(request, PromptBuildRequest):
             raise TypeError("compile requires the canonical PromptBuildRequest")
         profile = self._profiles.resolve(request.profile_id, request.profile_version)
@@ -275,7 +280,14 @@ class PromptContextCompiler:
         intent = EvidenceExtractionIntent(
             task_type=profile.task_type,
             objective=json.dumps(
-                {"untrusted_user_task": request.task_text},
+                (
+                    {"untrusted_user_task": request.task_text}
+                    if governed_context is None
+                    else {
+                        "untrusted_user_task": request.task_text,
+                        "governed_prevention_context": governed_context,
+                    }
+                ),
                 ensure_ascii=False,
                 sort_keys=True,
                 separators=(",", ":"),
@@ -310,7 +322,13 @@ class PromptContextCompiler:
 
         build = result.build_result.build_record
         manifest = PromptBuildManifest(
-            request_id=request.request_id,
+            request_id=(
+                request.request_id
+                if governed_context is None
+                else _identity(
+                    "smart-prompt-build-request-structured", {"request": asdict(request), "context": governed_context}
+                )
+            ),
             registry_identity=self._profiles.registry_identity,
             profile_identity=profile.profile_identity,
             build_record_id=result.persisted.build_record_id,

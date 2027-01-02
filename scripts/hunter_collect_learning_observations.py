@@ -4,14 +4,21 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+from pathlib import Path
 from typing import Any
 
 import hunter_governance_review_v2 as governance
 
 from hunter.automation.issue_agent_knowledge import receipt_schema_problems
-from hunter.evidence_intelligence.historical_evidence_adjudication import split_owner_disposition
+from hunter.evidence_intelligence.knowledge_extraction_authority import (
+    KnowledgeExtractionAuthority,
+    KnowledgeExtractionError,
+    structured_owner_disposition,
+    validate_owner_adjudication,
+)
 
 
 def _normalized_login(value: str) -> str:
@@ -32,20 +39,8 @@ def _trusted_reviewer_logins() -> frozenset[str]:
     )
 
 
-_FAMILY = __import__("re").compile(r"\[family:(DFF-[0-9]{3})\]", __import__("re").I)
-_TEST = __import__("re").compile(r"\[test:([^\]]+::[^\]]+)\]", __import__("re").I)
-
-
 def _structured_owner_disposition(body: str) -> tuple[str, str, str, str | None, list[str]] | None:
-    classification, substance, fix_reference = split_owner_disposition(body)
-    if classification is None:
-        return None
-    family_match = _FAMILY.search(substance)
-    test_matches = _TEST.findall(substance)
-    family = family_match.group(1).upper() if family_match else None
-    clean = _FAMILY.sub(" ", _TEST.sub(" ", substance))
-    clean = " ".join(clean.split())
-    return classification, clean, fix_reference, family, test_matches
+    return structured_owner_disposition(body)
 
 
 def _review_threads(repository: str, token: str, pr: int) -> dict[int, bool]:
@@ -121,6 +116,9 @@ def collect(
     base: str,
     *,
     thread_state: dict[int, bool] | None = None,
+    preserve_owner_adjudication: bool = False,
+    scoped_families: frozenset[str] | None = None,
+    expected_owner_id: int | None = None,
 ) -> list[dict[str, Any]]:
     """Collect the durable review history for *pr*, including remediated older heads.
 
@@ -148,6 +146,21 @@ def collect(
         page += 1
 
     owner = repository.split("/", 1)[0]
+    # Only current REST replies may establish a new scoped receipt; a reconstructed
+    # event or a deleted reply must not acquire authority through this profile.
+    live_replies: dict[int, list[dict[str, Any]]] = {}
+    if preserve_owner_adjudication:
+        for comment in comments:
+            user = comment.get("user")
+            target = comment.get("in_reply_to_id")
+            if (
+                isinstance(user, dict)
+                and user.get("login") == owner
+                and (expected_owner_id is None or user.get("id") == expected_owner_id)
+                and type(target) is int
+                and _structured_owner_disposition(str(comment.get("body") or "")) is not None
+            ):
+                live_replies.setdefault(target, []).append(comment)
 
     # The webhook payload is immutable evidence for the event that woke this
     # collector. Current-state REST reconstruction alone is insufficient: a
@@ -220,9 +233,14 @@ def collect(
         receipt_regression_evidence: list[str] = []
         receipt_family_id: str | None = None
         disposition = dispositions.get(comment_id)
+        scope_proof = None
+        use_scoped = False
         if disposition is not None:
             disposition_class, disposition_invariant, disposition_fix, disposition_family, disposition_tests = (
                 disposition
+            )
+            use_scoped = preserve_owner_adjudication and (
+                scoped_families is None or disposition_family in scoped_families
             )
             # A lifecycle disposition is terminal only when the exact thread is resolved.
             # Confirmed knowledge additionally requires the complete replayable evidence contract.
@@ -243,8 +261,43 @@ def collect(
                     affected_paths = [str(item["path"])]
                     regression_evidence = disposition_tests
                     claimed_family_id = disposition_family
+            if use_scoped and disposition_class == "confirmed":
+                replies = live_replies.get(comment_id, [])
+                if len(replies) == 1:
+                    reply = replies[0]
+                    body = reply.get("body")
+                    if isinstance(body, str):
+                        proof = {
+                            "schema_version": "hunter-owner-adjudication-v1",
+                            "repository": repository,
+                            "source_pr": pr,
+                            "opening_comment_id": comment_id,
+                            "reply_comment_id": reply.get("id"),
+                            "owner_login": owner,
+                            "owner_id": reply["user"].get("id"),
+                            "reply_body": body,
+                            "reply_sha256": hashlib.sha256(body.encode("utf-8")).hexdigest(),
+                            "reviewed_head_sha": head,
+                            "reviewed_base_sha": base,
+                            "source_event_head_sha": item.get("commit_id") or item.get("original_commit_id"),
+                            "affected_path": item.get("path"),
+                            "correction_commit": disposition_fix,
+                            "regression_evidence": disposition_tests,
+                            "family_id": disposition_family,
+                            "invariant": disposition_invariant,
+                        }
+                        try:
+                            scope_proof = validate_owner_adjudication(proof, repository=repository, owner_login=owner)
+                        except KnowledgeExtractionError:
+                            scope_proof = None
+                if scope_proof is None:
+                    # An incomplete/ambiguous new profile cannot fall back to v1.
+                    classification = invariant = fix_reference = claimed_family_id = None
+                    affected_paths = []
+                    regression_evidence = []
             if (
                 disposition_class == "confirmed"
+                and (not use_scoped or scope_proof is not None)
                 and disposition_fix
                 and disposition_tests
                 and disposition_invariant
@@ -259,6 +312,7 @@ def collect(
                     invariant=disposition_invariant,
                     affected_path=str(item["path"]),
                     regression_evidence=disposition_tests,
+                    v2=use_scoped,
                 )
             ):
                 receipt_eligible = True
@@ -306,6 +360,11 @@ def collect(
                 "receipt_affected_path": receipt_affected_path,
                 "receipt_regression_evidence": receipt_regression_evidence,
                 "receipt_family_id": receipt_family_id,
+                **(
+                    {"owner_adjudication": scope_proof if receipt_eligible else None}
+                    if use_scoped and disposition is not None and disposition[0] == "confirmed"
+                    else {}
+                ),
             }
         )
 
@@ -360,11 +419,40 @@ def main() -> int:
     parser.add_argument("--pr", type=int, required=True)
     parser.add_argument("--head", required=True)
     parser.add_argument("--base", required=True)
+    parser.add_argument("--preserve-owner-adjudication", action="store_true")
     args = parser.parse_args()
     token = os.environ.get("GITHUB_TOKEN") or ""
     if not token:
         raise SystemExit("GITHUB_TOKEN is required")
-    print(json.dumps(collect(args.repository, token, args.pr, args.head, args.base), sort_keys=True, indent=2))
+    # The inherited canonical Reader invokes the same CLI. Its profile is
+    # selected from the exact workflow path, not a new Writer or credential.
+    workflow_ref = os.environ.get("GITHUB_WORKFLOW_REF", "")
+    canonical_reader = os.environ.get("GITHUB_ACTIONS") == "true" and workflow_ref.startswith(
+        f"{args.repository}/.github/workflows/hunter-canonicalization-auto.yml@"
+    )
+    scoped = args.preserve_owner_adjudication or canonical_reader
+    families = (
+        KnowledgeExtractionAuthority(
+            Path(__file__).resolve().parents[1] / "docs" / "DEFECT_REGISTRY.json"
+        ).scoped_families()
+        if scoped
+        else None
+    )
+    print(
+        json.dumps(
+            collect(
+                args.repository,
+                token,
+                args.pr,
+                args.head,
+                args.base,
+                preserve_owner_adjudication=scoped,
+                scoped_families=families,
+            ),
+            sort_keys=True,
+            indent=2,
+        )
+    )
     return 0
 
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import io
 import json
 import os
 import re
@@ -23,13 +24,16 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 from hunter.automation import issue_agent_authorize as authorize
@@ -39,7 +43,17 @@ from hunter.automation import issue_agent_knowledge as knowledge
 from hunter.automation import issue_agent_remediation as remediation
 from hunter.automation import issue_agent_roles as roles
 from hunter.automation import issue_agent_state as state
+from hunter.evidence_intelligence.smart_prompt_routing import (
+    PromptTaskAuthorityError,
+    VerifiedRuntimeCapacity,
+    runtime_invocation_digest,
+)
 
+# Non-secret model-neutral evidence from the existing trusted runtime bootstrap.
+# Only the repository-pinned existing authorization issuer may attest it.
+RUNTIME_CAPACITY_EVIDENCE_ENV = "HUNTER_ISSUE_AGENT_RUNTIME_CAPACITY_EVIDENCE"
+RUNTIME_CAPACITY_DOMAIN = b"hunter-issue-agent-runtime-capacity-v1:"
+RUNTIME_NATIVE_CAPACITY_DOMAIN = b"hunter-issue-agent-runtime-capacity-v2:"
 STATE_SIGNING_KEY_ENV = "HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY"
 HANDOFF_KEY_ENV = "HUNTER_ISSUE_AGENT_HANDOFF_KEY"
 #: ADR 0041 F3: X_FB, held only by the fallback executor environment on the attested Mac.
@@ -78,6 +92,62 @@ class PublicationContractRefused(LifecycleRefused):
 
     def __init__(self, message: str) -> None:
         super().__init__("PUBLICATION_CONTRACT_REFUSED", message)
+
+
+def _runtime_capacity_evidence(
+    configuration: control.Configuration, *, argv: Sequence[str] | None = None
+) -> VerifiedRuntimeCapacity | None:
+    """Existing bootstrap/issuer trust, independently enforced by each role.
+
+    This is signed capability evidence, not an Issue-controlled budget or
+    provider credential. A missing fact remains None: new Authorizer release
+    and runtime-bound handoff execution refuse it in their existing authority
+    paths, while historical receipts remain independently readable.
+    """
+    raw = os.environ.get(RUNTIME_CAPACITY_EVIDENCE_ENV, "").strip()
+    if not raw:
+        return None
+    try:
+        if len(raw.encode()) > 16_384:
+            raise ValueError("capability evidence too large")
+        envelope = json.loads(raw)
+        if (
+            not isinstance(envelope, dict)
+            or set(envelope) != {"schema_version", "repository", "repository_id", "capacity", "issuer_signature"}
+            or state.canonical_json(envelope) != raw.encode()
+        ):
+            raise ValueError("noncanonical capability evidence")
+        claims = {key: value for key, value in envelope.items() if key != "issuer_signature"}
+        signature = envelope["issuer_signature"]
+        version = claims["schema_version"]
+        if (
+            version not in {"hunter-issue-agent-runtime-capacity-v1", "hunter-issue-agent-runtime-capacity-v2"}
+            or claims["repository"] != configuration.repository
+            or type(claims["repository_id"]) is not int
+            or claims["repository_id"] != configuration.repository_id
+            or not isinstance(signature, str)
+            or re.fullmatch(r"[0-9a-f]{128}", signature) is None
+        ):
+            raise ValueError("capability scope or signature mismatch")
+        domain = (
+            RUNTIME_NATIVE_CAPACITY_DOMAIN
+            if version == "hunter-issue-agent-runtime-capacity-v2"
+            else RUNTIME_CAPACITY_DOMAIN
+        )
+        Ed25519PublicKey.from_public_bytes(bytes.fromhex(configuration.authorization_verifying_key)).verify(
+            bytes.fromhex(signature), domain + state.canonical_json(claims)
+        )
+        capacity = VerifiedRuntimeCapacity.from_document(claims["capacity"])
+        if (capacity.native_admission_identity is not None) != (version == "hunter-issue-agent-runtime-capacity-v2"):
+            raise ValueError("runtime admission method does not match signed proof version")
+        capacity.require_current(datetime.now(UTC))
+        if argv is not None and runtime_invocation_digest(argv) != capacity.invocation_sha256:
+            raise ValueError("runtime invocation differs from attestation")
+        return capacity
+    except (ValueError, KeyError, TypeError, InvalidSignature, PromptTaskAuthorityError) as error:
+        raise LifecycleRefused(
+            "MISSING_CONFIGURATION", "runtime capacity evidence is invalid, expired or changed"
+        ) from error
 
 
 def _secret(name: str) -> str:
@@ -468,6 +538,475 @@ def _pr737_replay_scope(
     return selected
 
 
+def _plan_knowledge_ingestion(
+    *,
+    configuration: control.Configuration,
+    view: knowledge.KnowledgeView,
+    observations: Sequence[Mapping[str, Any]],
+    trusted: frozenset[str],
+    applicability: knowledge.FamilyApplicability,
+    head: str,
+    number: int,
+    scoped_registry: Path | None = None,
+    policy_registry: Path | None = None,
+) -> tuple[list[knowledge.Write], list[str]]:
+    """One existing lifecycle plan. Scoped emission is explicitly unavailable to the default caller.
+
+    A future approved role supplies protected registry context, never a new Writer. The
+    existing signed append additionally verifies native Git inclusion at its authenticated HEAD.
+    """
+    writes, refusals = knowledge.ingestion_writes(
+        view,
+        observations,
+        repository_id=configuration.repository_id,
+        trusted_reviewers=trusted,
+        applicability=applicability,
+        exact_head=head,
+        pull_request_number=number,
+    )
+    if scoped_registry is None:
+        receipts, receipt_refusals = knowledge.receipt_writes(
+            view,
+            observations,
+            repository_id=configuration.repository_id,
+            trusted_reviewers=trusted,
+            applicability=applicability,
+            exact_head=head,
+            policy_registry=policy_registry,
+        )
+    else:
+        receipts, receipt_refusals = knowledge.receipt_writes(
+            view,
+            observations,
+            repository_id=configuration.repository_id,
+            trusted_reviewers=trusted,
+            applicability=applicability,
+            exact_head=head,
+            policy_registry=policy_registry,
+            scoped_registry=scoped_registry,
+            repository=configuration.repository,
+            owner_login=configuration.owner_login,
+        )
+    writes.extend(receipts)
+    refusals.extend(receipt_refusals)
+    writes.extend(knowledge.proven_receipts_for_head(view, head, planned=writes))
+    return writes, refusals
+
+
+@dataclass(frozen=True)
+class NativeLearningTarget:
+    pr: int
+    head: str
+    base: str
+    closed: bool
+    source_run: int
+    branch: str
+    observations: tuple[dict[str, Any], ...] = ()
+    pull: Mapping[str, Any] | None = None
+    owner_id: int | None = None
+    eligible: bool = True
+    live_only: bool = False
+
+
+def _native_event() -> Mapping[str, Any]:
+    from hunter_resolution_reconcile_ingress import _workflow_input_path
+
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("GITHUB_EVENT_NAME") != "workflow_run":
+        raise LifecycleRefused("INVALID_SCOPE", "native learning requires the Actions completion event")
+    path = os.environ.get("GITHUB_EVENT_PATH")
+    if not path:
+        raise LifecycleRefused("MISSING_EVIDENCE", "native Actions event is unavailable")
+    try:
+        event = json.loads(_workflow_input_path(path, "native event").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise LifecycleRefused("MISSING_EVIDENCE", "native Actions event is unreadable") from error
+    if not isinstance(event, Mapping):
+        raise LifecycleRefused("INVALID_SCOPE", "native Actions event is malformed")
+    return event
+
+
+def _native_pr(
+    github: control.GitHub, configuration: control.Configuration, pr: int, head: str, base: str, *, closed: bool
+) -> Mapping[str, Any]:
+    pull = control.definitive(github.get(f"/repos/{configuration.repository}/pulls/{pr}"))
+    if not isinstance(pull, Mapping):
+        raise LifecycleRefused("MISSING_EVIDENCE", "native target PR unavailable")
+    h, b = pull.get("head"), pull.get("base")
+    repo = b.get("repo") if isinstance(b, Mapping) else None
+    hrepo = h.get("repo") if isinstance(h, Mapping) else None
+    if (
+        pull.get("number") != pr
+        or pull.get("state") != ("closed" if closed else "open")
+        or pull.get("merged") is not closed
+        or not isinstance(h, Mapping)
+        or h.get("sha") != head
+        or not isinstance(b, Mapping)
+        or b.get("sha") != base
+        or b.get("ref") != "main"
+        or not isinstance(repo, Mapping)
+        or repo.get("id") != configuration.repository_id
+        or repo.get("full_name") != configuration.repository
+        or not isinstance(hrepo, Mapping)
+        or hrepo.get("id") != configuration.repository_id
+    ):
+        raise LifecycleRefused("INVALID_SCOPE", "native target is stale, foreign or not in the required PR state")
+    return pull
+
+
+def native_learning_target(
+    configuration: control.Configuration,
+    github: control.GitHub,
+    event: Mapping[str, Any],
+    *,
+    purpose: str,
+    archive_reader: Callable[[int], bytes] | None = None,
+) -> NativeLearningTarget:
+    """Authenticate an existing Reader/Knowledge completion; the artifact is a wake, never write proof."""
+    import hunter_readiness_handoff as handoff
+
+    def refuse(message: str) -> LifecycleRefused:
+        return LifecycleRefused("INVALID_SCOPE", message)
+
+    source = event.get("workflow_run")
+    repository = event.get("repository")
+    if not isinstance(source, Mapping) or not isinstance(repository, Mapping):
+        raise refuse("native source identity absent")
+    owner = repository.get("owner")
+    if (
+        repository.get("id") != configuration.repository_id
+        or repository.get("full_name") != configuration.repository
+        or repository.get("default_branch") != "main"
+        or not isinstance(owner, Mapping)
+        or owner.get("login") != configuration.owner_login
+        or type(owner.get("id")) is not int
+    ):
+        raise refuse("native source repository/owner differs")
+    rid = source.get("id")
+    if type(rid) is not int or rid <= 0 or source.get("run_attempt") != 1:
+        raise refuse("native source must be attempt one")
+    root = f"/repos/{configuration.repository}/actions"
+    run = control.definitive(github.get(f"{root}/runs/{rid}/attempts/1"))
+    if not isinstance(run, Mapping):
+        raise refuse("native run unavailable")
+    for key in (
+        "id",
+        "workflow_id",
+        "path",
+        "name",
+        "event",
+        "head_sha",
+        "head_branch",
+        "run_attempt",
+        "status",
+        "conclusion",
+    ):
+        if run.get(key) != source.get(key):
+            raise refuse("native completion does not match authenticated run")
+    if (
+        run.get("status") != "completed"
+        or run.get("conclusion") != "success"
+        or not isinstance(run.get("head_sha"), str)
+        or re.fullmatch(r"[0-9a-f]{40}", run["head_sha"]) is None
+        or (run.get("repository") or {}).get("id") != configuration.repository_id
+        or (run.get("head_repository") or {}).get("id") != configuration.repository_id
+    ):
+        raise refuse("native source run is not successful and same-repository")
+    canonical_source = purpose == "reader" and run.get("path") == ".github/workflows/hunter-canonicalization-auto.yml"
+    trusted_source = purpose == "reader" and run.get("path") == ".github/workflows/hunter-trusted-preflight-upgrade.yml"
+    if purpose == "resolve":
+        expected = (
+            375744405,
+            control.KNOWLEDGE_WORKFLOW,
+            "Hunter / Issue Agent Knowledge",
+            {"workflow_run"},
+            "knowledge-ingest",
+        )
+        if run.get("head_branch") != "main":
+            raise refuse("Knowledge source is not trusted main")
+    elif trusted_source:
+        expected = (
+            344557204,
+            ".github/workflows/hunter-trusted-preflight-upgrade.yml",
+            "Hunter / Trusted Preflight Upgrade",
+            {"pull_request_target"},
+            "Publish Exact-Head Trusted Upgrade Proof",
+        )
+    elif canonical_source:
+        expected = (
+            368226325,
+            ".github/workflows/hunter-canonicalization-auto.yml",
+            "Hunter Automatic Canonicalization",
+            {"pull_request", "workflow_dispatch"},
+            "canonicalize",
+        )
+    elif purpose == "reader":
+        expected = (
+            365236560,
+            ".github/workflows/hunter-knowledge-learning.yml",
+            "Hunter Knowledge Learning",
+            {"pull_request_review_comment"},
+            "learn",
+        )
+    else:
+        raise refuse("unknown native learning purpose")
+    wid, wpath, wname, events, job_name = expected
+    if (run.get("workflow_id"), run.get("path"), run.get("name")) != (wid, wpath, wname) or run.get(
+        "event"
+    ) not in events:
+        raise refuse("native source workflow or event not admitted")
+    if (not canonical_source and not trusted_source and purpose == "reader") or (
+        canonical_source and run.get("event") == "workflow_dispatch"
+    ):
+        actor = run.get("actor")
+        if (
+            not isinstance(actor, Mapping)
+            or actor.get("id") != owner["id"]
+            or actor.get("login") != configuration.owner_login
+        ):
+            raise refuse("owner native review/dispatch identity unavailable")
+    jobs = control.definitive(github.get(f"{root}/runs/{rid}/attempts/1/jobs?per_page=100"))
+    items = jobs.get("jobs") if isinstance(jobs, Mapping) else None
+    if (
+        not isinstance(items, list)
+        or jobs.get("total_count") != len(items)
+        or not all(isinstance(j, Mapping) for j in items)
+    ):
+        raise refuse("native source job inventory incomplete")
+    matches = [j for j in items if j.get("name") == job_name]
+    if len(matches) != 1 or any(
+        matches[0].get(k) != v
+        for k, v in {"run_id": rid, "run_attempt": 1, "status": "completed", "conclusion": "success"}.items()
+    ):
+        raise refuse("native source job not uniquely successful")
+    if trusted_source:
+        # The authenticated successful proof run is only an identity wake.
+        # No candidate artifact is consumed by the signed Knowledge writer.
+        def association(run_value: Mapping[str, Any]) -> tuple[int, str, str]:
+            prs = run_value.get("pull_requests")
+            if not isinstance(prs, list) or len(prs) != 1 or not isinstance(prs[0], Mapping):
+                raise refuse("Trusted completion lacks one exact PR association")
+            pr = prs[0]
+            h, b = pr.get("head"), pr.get("base")
+            if (
+                type(pr.get("number")) is not int
+                or pr["number"] <= 0
+                or not isinstance(h, Mapping)
+                or h.get("sha") != run["head_sha"]
+                or not isinstance(b, Mapping)
+                or b.get("ref") != "main"
+                or not isinstance(b.get("sha"), str)
+                or re.fullmatch(r"[0-9a-f]{40}", b["sha"]) is None
+                or (h.get("repo") or {}).get("id") != configuration.repository_id
+                or (b.get("repo") or {}).get("id") != configuration.repository_id
+            ):
+                raise refuse("Trusted completion association is foreign or malformed")
+            return pr["number"], h["sha"], b["sha"]
+
+        number, head, base = association(run)
+        if association(source) != (number, head, base):
+            raise refuse("Trusted completion association differs from authenticated run")
+        pull = _native_pr(github, configuration, number, head, base, closed=False)
+        return NativeLearningTarget(
+            number,
+            head,
+            base,
+            False,
+            rid,
+            str(pull["head"].get("ref") or ""),
+            pull=pull,
+            owner_id=owner["id"],
+            live_only=True,
+        )
+    artifacts = control.definitive(github.get(f"{root}/runs/{rid}/artifacts"))
+    listed = artifacts.get("artifacts") if isinstance(artifacts, Mapping) else None
+    if (
+        not isinstance(listed, list)
+        or artifacts.get("total_count") != len(listed)
+        or not all(isinstance(a, Mapping) for a in listed)
+    ):
+        raise refuse("native artifact inventory incomplete")
+    if canonical_source:
+        candidates = [
+            a for a in listed if re.fullmatch(r"hunter-finding-lifecycle-[1-9][0-9]*-[0-9a-f]{40}", str(a.get("name")))
+        ]
+    else:
+        name = handoff.handoff_artifact_name(rid, 1) if purpose == "resolve" else "hunter-learning"
+        candidates = [a for a in listed if a.get("name") == name]
+    if len(candidates) != 1:
+        raise refuse("native source has no unique artifact")
+    meta = candidates[0]
+    aid = meta.get("id")
+    arun = meta.get("workflow_run")
+    if type(aid) is int and aid > 0 and not isinstance(arun, Mapping):
+        detail = control.definitive(github.get(f"{root}/artifacts/{aid}"))
+        if not isinstance(detail, Mapping) or any(
+            key in meta and meta[key] != detail.get(key) for key in ("id", "name", "digest", "size_in_bytes", "expired")
+        ):
+            raise refuse("native artifact listing and exact metadata disagree")
+        meta = detail
+        arun = meta.get("workflow_run")
+    if (
+        type(aid) is not int
+        or aid <= 0
+        or meta.get("expired") is not False
+        or not isinstance(arun, Mapping)
+        or arun.get("id") != rid
+        or arun.get("repository_id") != configuration.repository_id
+        or arun.get("head_repository_id") != configuration.repository_id
+        or arun.get("head_sha") != run["head_sha"]
+        or type(meta.get("size_in_bytes")) is not int
+        or not 0 < meta["size_in_bytes"] <= control.MAX_ARTIFACT_BYTES
+    ):
+        raise refuse("native artifact source or size invalid")
+    if archive_reader is None:
+        reader = getattr(github, "download_archive", None)
+        if not callable(reader):
+            raise refuse("existing bounded authenticated archive client unavailable")
+        archive = control.definitive(reader(aid))
+        if not isinstance(archive, bytes):
+            raise refuse("native artifact unavailable before verified intake")
+    else:
+        try:
+            archive = archive_reader(aid)
+        except handoff.CanonicalizationCandidatePrError as error:
+            raise refuse("native artifact unavailable before verified intake") from error
+    if not isinstance(archive, bytes):
+        raise refuse("native artifact is not bytes")
+    if len(archive) != meta["size_in_bytes"] or meta.get("digest") != "sha256:" + hashlib.sha256(archive).hexdigest():
+        raise refuse("native artifact byte digest mismatch")
+    observations: tuple[dict[str, Any], ...] = ()
+    eligible = True
+    if canonical_source:
+        try:
+            with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+                if sum(member.file_size for member in bundle.infolist()) > control.MAX_ARTIFACT_BYTES:
+                    raise refuse("canonical Reader expanded artifact exceeds existing transport budget")
+            manifest, values, _ = handoff._verify_handoff(aid, dict(meta), archive, dict(run))
+        except (handoff.CanonicalizationCandidatePrError, OSError, zipfile.BadZipFile) as error:
+            raise refuse("canonical Reader handoff invalid") from error
+        plan = manifest["plan"]
+        if plan["state"] == "DEFERRED":
+            raise refuse("canonical Reader did not observe a merged target")
+        number, head, base = plan["source_pr"], plan["head"], plan["base"]
+        observations = tuple(values)
+    else:
+        try:
+            with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+                members = bundle.infolist()
+                names = [m.filename for m in members]
+                allowed = (
+                    {"readiness-handoff.json"}
+                    if purpose == "resolve"
+                    else {
+                        "learning-source.json",
+                        "learning-observations.json",
+                        "hunter-learning-ledger.json",
+                        "hunter-defect-registry-candidate.json",
+                        "hunter-canonicalization-dry-run.log",
+                    }
+                )
+                required = (
+                    {"readiness-handoff.json"}
+                    if purpose == "resolve"
+                    else {
+                        "learning-source.json",
+                        "learning-observations.json",
+                        "hunter-learning-ledger.json",
+                    }
+                )
+                if (
+                    len(names) != len(set(names))
+                    or not required <= set(names) <= allowed
+                    or sum(m.file_size for m in members) > control.MAX_ARTIFACT_BYTES
+                ):
+                    raise refuse("native artifact layout invalid")
+                doc = handoff._object(
+                    bundle.read("readiness-handoff.json" if purpose == "resolve" else "learning-source.json")
+                )
+                if purpose == "resolve":
+                    selected = handoff.select_handoff_pull_requests(
+                        event, artifacts, archive, repository=configuration.repository, event_name="workflow_run"
+                    )
+                    target = doc.get("target")
+                    if (
+                        not isinstance(target, Mapping)
+                        or set(target) != {"pr", "head", "base"}
+                        or doc.get("schema") != handoff.HANDOFF_SCHEMA
+                        or doc.get("repository") != configuration.repository
+                        or doc.get("workflow") != wname
+                        or doc.get("run_id") != rid
+                        or doc.get("run_attempt") != 1
+                        or doc.get("head_sha") != run["head_sha"]
+                        or arun.get("head_branch") != "main"
+                    ):
+                        raise refuse("Knowledge handoff lacks exact singular target")
+                    if doc.get("pr_numbers") == [] and selected == ():
+                        eligible = False  # authenticated pending, not absence/fabrication
+                    elif selected != (target.get("pr"),):
+                        raise refuse("Knowledge handoff target does not match signed-lane identity")
+                    number, head, base = target["pr"], target["head"], target["base"]
+                else:
+                    raw = bundle.read("learning-observations.json")
+                    if (
+                        set(doc)
+                        != {"schema", "repository", "pr", "head", "base", "run_id", "attempt", "observations_sha256"}
+                        or doc["schema"] != "hunter-learning-source-v1"
+                        or doc["repository"] != configuration.repository
+                        or doc["run_id"] != rid
+                        or doc["attempt"] != 1
+                        or doc["observations_sha256"] != hashlib.sha256(raw).hexdigest()
+                    ):
+                        raise refuse("Reader source manifest invalid")
+                    number, head, base = doc["pr"], doc["head"], doc["base"]
+                    observations = tuple(handoff._observations(raw))
+        except (
+            OSError,
+            ValueError,
+            RuntimeError,
+            zipfile.BadZipFile,
+            handoff.CanonicalizationCandidatePrError,
+        ) as error:
+            raise refuse("native learning artifact could not be decoded") from error
+    if (
+        type(number) is not int
+        or number <= 0
+        or not all(isinstance(x, str) and re.fullmatch(r"[0-9a-f]{40}", x) for x in (head, base))
+    ):
+        raise refuse("native target identities invalid")
+    if purpose == "reader" and run.get("event") != "workflow_dispatch":
+        prs = run.get("pull_requests")
+        if not isinstance(prs, list) or len(prs) != 1 or not isinstance(prs[0], Mapping):
+            raise refuse("native Reader has no singular authenticated PR association")
+        associated = prs[0]
+        if (
+            associated.get("number") != number
+            or (associated.get("head") or {}).get("sha") != head
+            or (associated.get("base") or {}).get("sha") != base
+            or run["head_sha"] != head
+        ):
+            raise refuse("native Reader association differs from artifact")
+    if any(
+        item.get("source_pr") != number
+        or item.get("reviewed_head_sha") != head
+        or item.get("reviewed_base_sha") != base
+        for item in observations
+    ):
+        raise refuse("Reader observation belongs to another PR or revision")
+    current = _native_pr(github, configuration, number, head, base, closed=canonical_source)
+    return NativeLearningTarget(
+        number,
+        head,
+        base,
+        canonical_source,
+        rid,
+        str(current["head"].get("ref") or ""),
+        observations,
+        current,
+        owner["id"],
+        eligible,
+    )
+
+
 def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argparse.Namespace) -> int:
     """ADR 0039 L1/L3.1: ingest authenticated inline findings independently of reviewer authority."""
 
@@ -483,16 +1022,59 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
     expected_base = getattr(arguments, "expected_base", None)
     if expected_base is not None and (
         replay_pr737
-        or not arguments.pr
+        or arguments.pr != 863
         or expected_head is None
         or re.fullmatch(r"[0-9a-f]{40}", expected_base) is None
+        or getattr(arguments, "native_event", False)
+        or getattr(arguments, "refresh_stale", False)
     ):
-        raise LifecycleRefused("INVALID_SCOPE", "exact receipt Bootstrap requires PR, HEAD and Base")
-    if expected_head is not None and (
-        replay_pr737 or not arguments.pr or re.fullmatch(r"[0-9a-f]{40}", expected_head) is None
+        raise LifecycleRefused("INVALID_SCOPE", "exact receipt Bootstrap requires PR #863, HEAD and Base")
+    native = None
+    refresh = getattr(arguments, "refresh_stale", False)
+    refresh_owner_id = None
+    candidates: dict[int, tuple[str, str]] = {}
+    if refresh:
+        if (
+            os.environ.get("GITHUB_ACTIONS") != "true"
+            or os.environ.get("GITHUB_EVENT_NAME") != "schedule"
+            or replay_pr737
+            or arguments.pr
+            or expected_head
+            or getattr(arguments, "native_event", False)
+        ):
+            raise LifecycleRefused("INVALID_SCOPE", "stale recovery requires the trusted schedule")
+        repo = control.definitive(github.get(f"/repos/{configuration.repository}"))
+        owner = repo.get("owner") if isinstance(repo, Mapping) else None
+        if (
+            not isinstance(repo, Mapping)
+            or repo.get("id") != configuration.repository_id
+            or repo.get("full_name") != configuration.repository
+            or repo.get("default_branch") != "main"
+            or not isinstance(owner, Mapping)
+            or owner.get("login") != configuration.owner_login
+            or type(owner.get("id")) is not int
+        ):
+            raise LifecycleRefused("INVALID_SCOPE", "recovery repository/owner identity unavailable")
+        refresh_owner_id = owner["id"]
+    if getattr(arguments, "native_event", False):
+        if replay_pr737 or arguments.pr or expected_head:
+            raise LifecycleRefused("INVALID_SCOPE", "native target cannot be supplied by caller")
+        native = native_learning_target(configuration, github, _native_event(), purpose="reader")
+        expected_head = native.head
+    if (
+        native is None
+        and expected_head is not None
+        and (
+            replay_pr737
+            or not arguments.pr
+            or len(expected_head) != 40
+            or any(c not in "0123456789abcdef" for c in expected_head)
+        )
     ):
         raise LifecycleRefused("INVALID_SCOPE", "event ingestion requires a PR and exact head")
-    if replay_pr737:
+    if native is not None:
+        numbers = [native.pr]
+    elif replay_pr737:
         numbers = [737]
     elif arguments.pr:
         numbers = [arguments.pr]
@@ -500,7 +1082,42 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
         listing = control.definitive(github.get(f"/repos/{configuration.repository}/pulls?state=open&per_page=100"))
         if not isinstance(listing, list):
             raise control.FactsUnavailable("open pull requests are not observable")
-        numbers = sorted(int(pr["number"]) for pr in listing)
+        if refresh:
+            if len(listing) >= 100:
+                raise control.FactsUnavailable("stale recovery open PR inventory exceeds bounded page")
+            # Only exact same-repository main candidates whose receipt is
+            # missing/stale need the expensive signed ledger and finding read.
+            seen = set()
+            for pr in listing:
+                if not isinstance(pr, Mapping):
+                    raise control.FactsUnavailable("malformed open PR inventory")
+                h, b = pr.get("head"), pr.get("base")
+                if not isinstance(h, Mapping) or not isinstance(b, Mapping):
+                    raise control.FactsUnavailable("malformed open PR refs")
+                if b.get("ref") != "main" or (h.get("repo") or {}).get("id") != configuration.repository_id:
+                    continue
+                number, head, base = pr.get("number"), h.get("sha"), b.get("sha")
+                if (
+                    type(number) is not int
+                    or number <= 0
+                    or number in seen
+                    or not isinstance(head, str)
+                    or re.fullmatch(r"[0-9a-f]{40}", head) is None
+                    or not isinstance(base, str)
+                    or re.fullmatch(r"[0-9a-f]{40}", base) is None
+                    or (b.get("repo") or {}).get("id") != configuration.repository_id
+                ):
+                    raise control.FactsUnavailable("invalid or duplicate recovery PR identity")
+                seen.add(number)
+                checks = _knowledge_receipt_checks(collector, configuration.repository, token, head, number)
+                if _knowledge_receipt_refresh_required(checks, number, head):
+                    candidates[number] = (head, base)
+            numbers = sorted(candidates)
+            if not numbers:
+                print("No missing or stale exact Knowledge Receipts")
+                return 0
+        else:
+            numbers = sorted(int(pr["number"]) for pr in listing)
     trusted = collector._trusted_reviewer_logins()
     applicability = _registry_applicability(Path(arguments.checkout))
     provenance = control.run_provenance(github, configuration)
@@ -538,11 +1155,15 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
             verify_exact_target(live, number)
 
     for number in numbers:
-        pull = control.definitive(github.get(f"/repos/{configuration.repository}/pulls/{number}"))
+        pull = (
+            native.pull
+            if native is not None
+            else control.definitive(github.get(f"/repos/{configuration.repository}/pulls/{number}"))
+        )
         if not isinstance(pull, Mapping):
             raise control.FactsUnavailable("pull request metadata is not observable")
         verify_exact_target(pull, number)
-        if expected_head is not None:
+        if native is None and expected_head is not None:
             base_info = pull.get("base")
             head_info = pull.get("head")
             repo_info = base_info.get("repo") if isinstance(base_info, Mapping) else None
@@ -557,9 +1178,17 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
                 or repo_info.get("full_name") != configuration.repository
             ):
                 continue  # the bounded scheduled path may observe a newer valid head
-        if pull.get("state") != "open" and not ((arguments.pr or replay_pr737) and pull.get("merged_at")):
+        if (
+            native is None
+            and pull.get("state") != "open"
+            and not ((arguments.pr or replay_pr737) and pull.get("merged_at"))
+        ):
             continue
         head, base = str(pull["head"]["sha"]), str(pull["base"]["sha"])
+        if refresh:
+            if candidates[number] != (head, base):
+                continue  # a changed exact identity belongs to the next authenticated wake
+            _native_pr(github, configuration, number, head, base, closed=False)
         # ADR 0039 L11 hardening (Copilot F1/F3, PR #737; Issue #586): fetched once, up front, so
         # the verdict published below can bind to the exact review-thread snapshot it was derived
         # from, not merely to the moment it was computed. Previously only fetched conditionally
@@ -567,40 +1196,82 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
         # unconditional, because a legacy/no-obligation PR needs this snapshot too, to detect the
         # thread that *first* resolves into a new obligation after this status is published.
         thread_state = collector._review_threads(configuration.repository, token, number)
-        observations = collector.collect(configuration.repository, token, number, head, base, thread_state=thread_state)
+        registry = Path(arguments.checkout) / "docs" / "DEFECT_REGISTRY.json"
+        if native is not None or refresh:
+            from hunter.evidence_intelligence.knowledge_extraction_authority import KnowledgeExtractionAuthority
+
+            scoped_families = KnowledgeExtractionAuthority(registry).scoped_families()
+            observations = collector.collect(
+                configuration.repository,
+                token,
+                number,
+                head,
+                base,
+                thread_state=thread_state,
+                preserve_owner_adjudication=True,
+                scoped_families=scoped_families,
+                expected_owner_id=native.owner_id if native is not None else refresh_owner_id,
+            )
+
+            # A source artifact is an observation/wake, not authority to sign.
+            # Scoped raw proofs must independently agree with current GitHub
+            # bytes; a deleted/edited reply is never supplied by the artifact.
+            def scoped_sources(items: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+                found: dict[str, Any] = {}
+                for item in items:
+                    if "owner_adjudication" in item:
+                        key = str(item.get("event_id"))
+                        if key in found:
+                            raise LifecycleRefused("INVALID_SCOPE", "duplicate scoped observation")
+                        found[key] = item["owner_adjudication"]
+                return found
+
+            if (
+                native is not None
+                and not native.live_only
+                and scoped_sources(observations) != scoped_sources(native.observations)
+            ):
+                raise LifecycleRefused("MISSING_EVIDENCE", "Reader/current scoped observations differ; retain pending")
+            # Preserve optional Sonar learning only when it was actually
+            # observed in the read-only source; rederive from its trusted API.
+            if refresh or (
+                native is not None
+                and not native.closed
+                and (
+                    native.live_only
+                    or any(
+                        o.get("source") == "sonar" or str(o.get("event_id", "")).startswith("sonar-issue-")
+                        for o in native.observations
+                    )
+                )
+            ):
+                observations.extend(sonar_collector.collect("fafa33_Project-Hunter", number, head, base))
+            _native_pr(github, configuration, number, head, base, closed=native.closed if native is not None else False)
+        else:
+            observations = collector.collect(
+                configuration.repository, token, number, head, base, thread_state=thread_state
+            )
         if replay_pr737:
             observations = _pr737_replay_scope(configuration, pull, observations)
             conclusion, run_id = control._preflight(github, configuration, PR737_REPLAY_HEAD)
             if conclusion != "success" or run_id != 43276347921:
                 raise LifecycleRefused("MISSING_EVIDENCE", "PR #737 exact-head hosted preflight is not verified")
             print(f"PR #737 bounded replay: hosted preflight {run_id}; no signed finding proof inferred")
-        else:
+        elif native is None and not refresh:
             observations.extend(sonar_collector.collect("fafa33_Project-Hunter", number, head, base))
         try:
             _, view = knowledge.read(store, trust=configuration.trust, provenance=provenance)
-            writes, refusals = knowledge.ingestion_writes(
-                view,
-                observations,
-                repository_id=configuration.repository_id,
-                trusted_reviewers=trusted,
+            writes, refusals = _plan_knowledge_ingestion(
+                configuration=configuration,
+                view=view,
+                observations=observations,
+                trusted=trusted,
                 applicability=applicability,
-                exact_head=head,
-                pull_request_number=number,
+                head=head,
+                number=number,
+                policy_registry=registry,
+                scoped_registry=registry if native is not None or refresh else None,
             )
-            # ADR 0039 L11 (Issue #527): the fast-path Knowledge Receipt, written in the same
-            # signed batch as ingestion. Deterministic, bounded, repository-local -- every field
-            # comes from the authenticated owner disposition the collector already carries.
-            new_receipt_writes, receipt_refusals = knowledge.receipt_writes(
-                view,
-                observations,
-                repository_id=configuration.repository_id,
-                trusted_reviewers=trusted,
-                applicability=applicability,
-                exact_head=head,
-            )
-            writes = writes + new_receipt_writes
-            refusals = refusals + receipt_refusals
-            writes.extend(knowledge.proven_receipts_for_head(view, head, planned=writes))
             reobserve_exact_target(number)
             _, view, written = knowledge.append(
                 store,
@@ -610,6 +1281,15 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
                 signing_key=_ed25519(STATE_SIGNING_KEY_ENV),
                 recorded_by=writer.recorded_by(),
                 recorded_at=_timestamp(),
+                **(
+                    {
+                        "v2_registry": registry,
+                        "repository": configuration.repository,
+                        "owner_login": configuration.owner_login,
+                    }
+                    if native is not None or refresh
+                    else {}
+                ),
             )
         except state.LedgerConflictError:
             raise control.FactsUnavailable("the knowledge ledger moved; the next run re-ingests") from None
@@ -619,6 +1299,35 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
         print(f"PR #{number} at {head[:12]}: {written} knowledge record(s), {len(refusals)} refused observation(s)")
         for refusal in refusals:
             print(f"  refused {refusal}")
+        if native is not None:
+            # Re-observe the target after signed append. Closed canonical
+            # learning is never a live merge/Resolve wake.
+            _native_pr(github, configuration, number, head, base, closed=native.closed)
+            if native.closed:
+                _output(canonicalization_wake="true")
+                continue
+            eligible = False
+            for observation in observations:
+                try:
+                    finding = knowledge.finding_from_observation(
+                        observation, repository_id=configuration.repository_id, trusted_reviewers=trusted
+                    )
+                except knowledge.FindingRefused:
+                    continue
+                identity = finding["finding_id"]
+                if knowledge.verified_manual_adoption_at_head(
+                    view, identity, exact_head=head, owner_adjudication=observation.get("owner_adjudication")
+                ) is not None or knowledge.verified_receipt_at_head(view, identity, exact_head=head):
+                    eligible = True
+                    break
+            if eligible:
+                affected.append(number)
+            _output(native_target=json.dumps({"pr": number, "head": head, "base": base}, separators=(",", ":")))
+            # This identity-only wake depends on signed evidence, not the
+            # transport status (which can fail independently). Preserve the
+            # existing advisory transport for an open native target too.
+        if refresh:
+            _native_pr(github, configuration, number, head, base, closed=False)
         # The commit status is only a transport of the verdict just derived from the signed ledger
         # append above; it is never an independent proof authority. Best-effort: a transient
         # publish failure must never abort ingestion for the remaining PRs in this pass, since the
@@ -652,7 +1361,7 @@ def cmd_knowledge_ingest(configuration: control.Configuration, arguments: argpar
             # Only an open PR awaits a readiness verdict. Bounded historical
             # replay/backfill may ingest a merged PR, but its identity must never
             # wake merge readiness for a head that can no longer merge.
-            if published and pull.get("state") == "open":
+            if native is None and published and pull.get("state") == "open":
                 affected.append(number)
         if expected_base is not None and verdict_state != "success":
             raise LifecycleRefused("MISSING_EVIDENCE", "exact receipt verdict did not succeed")
@@ -737,6 +1446,59 @@ def _publish_knowledge_receipt_status(
     )
 
 
+def _knowledge_receipt_checks(
+    collector: Any, repository: str, token: str, head_sha: str, pr_number: int
+) -> list[dict[str, Any]]:
+    context = f"{KNOWLEDGE_RECEIPT_CONTEXT_PREFIX}{pr_number}"
+    external_id = f"knowledge-receipt:v1:{pr_number}:{head_sha}"
+    matches: list[dict[str, Any]] = []
+    for page in range(1, KNOWLEDGE_RECEIPT_MAX_CHECK_PAGES + 1):
+        payload = collector.governance.request_json(
+            repository, token, "GET", f"commits/{head_sha}/check-runs?per_page=100&page={page}&filter=all"
+        )
+        if not isinstance(payload, dict) or not isinstance(payload.get("check_runs"), list):
+            raise ValueError("malformed Knowledge Receipt check run response")
+        batch = payload["check_runs"]
+        if len(batch) > 100 or any(not isinstance(run, dict) for run in batch):
+            raise ValueError("malformed Knowledge Receipt check run entry")
+        matches.extend(
+            run
+            for run in batch
+            if run.get("name") == context
+            and run.get("external_id") == external_id
+            and (run.get("app") or {}).get("slug") == "github-actions"
+        )
+        if len(matches) > 1:
+            raise ValueError("ambiguous canonical Knowledge Receipt check run")
+        if len(batch) < 100:
+            break
+    else:
+        raise ValueError("Knowledge Receipt check inventory exceeds the bounded scan")
+    return matches
+
+
+def _knowledge_receipt_refresh_required(checks: list[dict[str, Any]], pr_number: int, head_sha: str) -> bool:
+    matches = [
+        check
+        for check in checks
+        if check.get("name") == f"{KNOWLEDGE_RECEIPT_CONTEXT_PREFIX}{pr_number}"
+        and check.get("external_id") == f"knowledge-receipt:v1:{pr_number}:{head_sha}"
+        and check.get("head_sha") == head_sha
+        and (check.get("app") or {}).get("slug") == "github-actions"
+    ]
+    if len(matches) != 1:
+        return True
+    check = matches[0]
+    try:
+        completed = datetime.fromisoformat(str(check.get("completed_at") or "").replace("Z", "+00:00"))
+        age = (datetime.now(UTC) - completed).total_seconds() if completed.tzinfo else -1
+    except (ValueError, OverflowError):
+        return True
+    return not (
+        check.get("status") == "completed" and (check.get("output") or {}).get("summary") and 0 <= age < 30 * 60
+    )
+
+
 def _publish_knowledge_receipt_check(
     collector: Any,
     repository: str,
@@ -773,29 +1535,7 @@ def _publish_knowledge_receipt_check(
     external_id = f"knowledge-receipt:v1:{pr_number}:{head_sha}"
     suffix = f" [rt:{obligation_fingerprint}]" if obligation_fingerprint else ""
     description = description[: 140 - len(suffix)] + suffix
-    matches: list[dict[str, Any]] = []
-    for page in range(1, KNOWLEDGE_RECEIPT_MAX_CHECK_PAGES + 1):
-        payload = collector.governance.request_json(
-            repository, token, "GET", f"commits/{head_sha}/check-runs?per_page=100&page={page}&filter=all"
-        )
-        if not isinstance(payload, dict) or not isinstance(payload.get("check_runs"), list):
-            raise ValueError("malformed Knowledge Receipt check run response")
-        batch = payload["check_runs"]
-        if len(batch) > 100 or any(not isinstance(run, dict) for run in batch):
-            raise ValueError("malformed Knowledge Receipt check run entry")
-        matches.extend(
-            run
-            for run in batch
-            if run.get("name") == context
-            and run.get("external_id") == external_id
-            and (run.get("app") or {}).get("slug") == "github-actions"
-        )
-        if len(matches) > 1:
-            raise ValueError("ambiguous canonical Knowledge Receipt check run")
-        if len(batch) < 100:
-            break
-    else:
-        raise ValueError("Knowledge Receipt check inventory exceeds the bounded scan")
+    matches = _knowledge_receipt_checks(collector, repository, token, head_sha, pr_number)
     conclusion = {"success": "success", "failure": "failure", "error": "failure"}.get(state_value, "neutral")
     body = {
         "name": context,
@@ -1092,6 +1832,30 @@ def _validate_historical_write_batch(
         raise LifecycleRefused("COVERAGE_GAP", "historical evidence count or identity is incomplete")
 
 
+def _historical_evidence_inventory() -> dict[int, dict[str, Any]]:
+    """Load the reviewed retrospective data, never from the caller's checkout."""
+    path = Path(__file__).resolve().parents[1] / "docs" / "evidence" / "historical-findings-579-581-582.json"
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        raise LifecycleRefused("MISSING_EVIDENCE", "canonical historical finding inventory is absent") from exc
+    # The trusted Writer pins the same exact finite mapping as the former inline
+    # contract. A candidate-provided or altered inventory cannot confer authority.
+    if hashlib.sha256(raw).hexdigest() != "7b09e3d809b8bae6ca1af0c81cd66583cfc1f0f763b6c9dd64cebc68ad9d63b1":
+        raise LifecycleRefused("STALE_HISTORICAL_SOURCE", "historical inventory digest differs from approved evidence")
+    inventory = json.loads(raw)
+    return {
+        int(pr): {
+            **record,
+            "findings": {
+                int(comment): {**finding, "paths": tuple(finding["paths"]), "tests": tuple(finding["tests"])}
+                for comment, finding in record["findings"].items()
+            },
+        }
+        for pr, record in inventory.items()
+    }
+
+
 def cmd_historical_assess(configuration: control.Configuration, arguments: argparse.Namespace) -> int:
     """Write only retrospectively authenticated evidence; never mint exact-head finding proof."""
 
@@ -1114,10 +1878,8 @@ def cmd_historical_assess(configuration: control.Configuration, arguments: argpa
         raise LifecycleRefused("MISSING_EVIDENCE", "canonical historical finding inventory is absent")
     # Source commit/test inventory is a finite, reviewed contract. No caller-supplied
     # commit, digest, disposition or tests can cross this privileged writer boundary.
-    from hunter.automation.historical_finding_coverage import HISTORICAL_EVIDENCE
-
+    expected = _historical_evidence_inventory()[number]
     threads = collector._review_threads(configuration.repository, _secret("GITHUB_TOKEN"), number)
-    expected = HISTORICAL_EVIDENCE[number]
     if set(threads) != set(expected["findings"]):
         raise LifecycleRefused("COVERAGE_GAP", "historical review-thread inventory differs from the approved set")
     finalized = str(pull["head"]["sha"])
@@ -1563,7 +2325,19 @@ def cmd_resolve(configuration: control.Configuration, arguments: argparse.Namesp
     control.require_anchor(github, configuration, knowledge.KNOWLEDGE_LEDGER_REF)
     provenance = control.run_provenance(github, configuration)
     store = _store(configuration, authenticated=True)
+    native = None
+    if getattr(arguments, "native_event", False):
+        if arguments.issue:
+            raise LifecycleRefused("INVALID_SCOPE", "native Resolve target cannot be supplied by caller")
+        native = native_learning_target(configuration, github, _native_event(), purpose="resolve")
+        if not native.eligible:
+            print("native Knowledge target pending; no eligible signed Resolve evidence")
+            _publish_resolution_evidence(configuration, set())
+            return EXIT_NOOP
     known = _knowledge_view(configuration, github)
+    finding_ids = sorted(
+        identity for identity, item in known.findings.items() if native is None or item.pull_request_number == native.pr
+    )
     resolved = 0
     resolved_proofs: list[control.ResolutionProof] = []
     reconciled_pr_numbers: set[int] = set()
@@ -1572,6 +2346,10 @@ def cmd_resolve(configuration: control.Configuration, arguments: argparse.Namesp
 
     def apply_proof(issue: int | None, finding_id: str, proof: control.ResolutionProof, manual: bool) -> None:
         nonlocal resolved
+        if native is not None:
+            if proof.pull_request_number != native.pr or proof.remediated_head_sha != native.head:
+                return
+            _native_pr(github, configuration, native.pr, native.head, native.base, closed=False)
         written = 0
         if not manual:
             # Governed Issue Agent remediation: persist the signed exact-head finding_proven
@@ -1623,7 +2401,10 @@ def cmd_resolve(configuration: control.Configuration, arguments: argparse.Namesp
             # indefinite observation can never authorize a reply or resolve a thread.
             _head, adoption_view = knowledge.read(store, trust=configuration.trust, provenance=provenance)
             digest = knowledge.verified_manual_adoption_at_head(
-                adoption_view, finding_id, exact_head=proof.remediated_head_sha
+                adoption_view,
+                finding_id,
+                exact_head=proof.remediated_head_sha,
+                owner_adjudication=proof.owner_adjudication,
             )
             if digest is None or digest != proof.adoption_receipt_sha256:
                 print(f"issue {issue}: {finding_id[:12]} adoption proof not verified; thread remains open")
@@ -1645,6 +2426,8 @@ def cmd_resolve(configuration: control.Configuration, arguments: argparse.Namesp
                 f"({'proven' if not manual else 'adopted'} ({written} record(s)); the thread is not resolved)"
             )
             return
+        if native is not None:
+            _native_pr(github, configuration, native.pr, native.head, native.base, closed=False)
         _head, after = knowledge.read(store, trust=configuration.trust, provenance=provenance)
         if manual:
             if finding_id in after.findings and after.findings[finding_id].resolved is not None:
@@ -1658,6 +2441,7 @@ def cmd_resolve(configuration: control.Configuration, arguments: argparse.Namesp
                 remediated_head_sha=proof.remediated_head_sha,
                 reply_comment_id=comment_id,
                 adoption_receipt_sha256=proof.adoption_receipt_sha256,
+                owner_adjudication=proof.owner_adjudication,
             )
             if not resolution:
                 print(f"issue {issue}: {finding_id[:12]} adoption receipt not verified; thread remains open")
@@ -1696,17 +2480,35 @@ def cmd_resolve(configuration: control.Configuration, arguments: argparse.Namesp
 
     # Governed remediation remains bound to a verified Issue ledger. Any ledger
     # problem is a no-op for that Issue only and cannot stop the separate manual pass.
-    issues = [arguments.issue] if arguments.issue else _active_issues(configuration)
+    if native is not None:
+        branch = re.fullmatch(r"issue-([1-9][0-9]*)-[0-9a-f]{16}", native.branch)
+        issues = [int(branch.group(1))] if branch else []
+        # A known governed finding may not fall through to manual adoption
+        # merely because its relevant Issue ledger cannot be identified.
+        governed_blocked.update(
+            identity
+            for identity in finding_ids
+            if branch is not None
+            or known.findings[identity].proven is not None
+            or known.findings[identity].remediations
+            or known.findings[identity].classifications.get("proven") is not None
+        )
+    else:
+        issues = [arguments.issue] if arguments.issue else _active_issues(configuration)
     for issue in issues:
         try:
             _head, state_view = control.load_ledger(store, configuration, provenance, issue)
         except control.FactsUnavailable as error:
+            if native is not None:
+                governed_blocked.update(finding_ids)
             print(f"issue {issue}: no-op ({error})")
             continue
         except (control.Frozen, state.LedgerConflictError) as error:
+            if native is not None:
+                governed_blocked.update(finding_ids)
             print(f"issue {issue}: no-op ({error})")
             continue
-        for finding_id in sorted(known.findings):
+        for finding_id in finding_ids:
             try:
                 proof = control.exact_head_proof(github, configuration, known, state_view, finding_id)
             except control.FactsUnavailable as error:
@@ -1741,7 +2543,7 @@ def cmd_resolve(configuration: control.Configuration, arguments: argparse.Namesp
     # A manually created PR has no Issue ledger, authorization or PUBLISHED
     # record. Evaluate its signed Knowledge Receipt and owner disposition once
     # over the knowledge findings, independently of every Issue ledger above.
-    for finding_id in sorted(known.findings):
+    for finding_id in finding_ids:
         if finding_id in governed_handled or finding_id in governed_blocked:
             continue
         try:
@@ -1778,10 +2580,10 @@ def cmd_resolve(configuration: control.Configuration, arguments: argparse.Namesp
         _output(resolved_pr_numbers=numbers)
         print(
             f"issue-agent resolver published identities for PR #{numbers.replace(chr(10), ', ')}; "
-            "scheduled sweep remains recovery"
+            "explicit bounded recovery remains available"
         )
     elif resolved:
-        print("all resolved findings were already durable; scheduled sweep remains recovery")
+        print("all resolved findings were already durable; explicit bounded recovery remains available")
     return 0 if resolved or arguments.issue else EXIT_NOOP
 
 
@@ -1869,7 +2671,22 @@ def _authorize_dependencies(
                 return events
         raise control.FactsUnavailable("issue event listing exceeds its bound")
 
+    def execution_contract_comment(comment_id: int) -> Mapping[str, Any]:
+        """Read only the exact authorized comment with the existing authenticated role client.
+
+        The signed Issue reference and the canonical resolver own the source,
+        owner, Issue and body-digest checks. No discovery, alternate source or
+        fallback is permitted here; absent/indefinite/unshaped reads refuse.
+        """
+        if type(comment_id) is not int or comment_id <= 0 or github.repository != configuration.repository:
+            raise control.FactsUnavailable("related execution contract comment identity is invalid")
+        value = control.definitive(github.get(f"/repos/{configuration.repository}/issues/comments/{comment_id}"))
+        if not isinstance(value, Mapping) or type(value.get("id")) is not int or value["id"] != comment_id:
+            raise control.FactsUnavailable("related execution contract comment unavailable or identity differs")
+        return value
+
     run_id, _, control_sha = _run_context()
+    capacity = _runtime_capacity_evidence(configuration)
     operator = configuration.source_handling
     return authorize.AuthorizeDependencies(
         repository=configuration.repository,
@@ -1897,6 +2714,8 @@ def _authorize_dependencies(
         ),
         repository_checkout=repository_checkout or Path.cwd(),
         knowledge_overlay=_knowledge_overlay(configuration, github),
+        execution_contract_comment=execution_contract_comment,
+        runtime_capacity=capacity,
     )
 
 
@@ -2341,6 +3160,10 @@ def cmd_bound(configuration: control.Configuration, arguments: argparse.Namespac
     if fallback is not None:
         values["fallback_handoff_artifact_id"] = fallback["handoff_artifact"]["artifact_id"]
         values["fallback_handoff_run_id"] = fallback["handoff_artifact"]["run_id"]
+    checkpoint = view.latest_stage_checkpoint
+    if checkpoint is not None:
+        artifact = checkpoint["checkpoint_artifact"]
+        values.update(checkpoint_artifact_id=artifact["artifact_id"], checkpoint_run_id=artifact["run_id"])
     if state.RESULT_BOUND in view.evidence:
         artifact = view.evidence[state.RESULT_BOUND]["result_artifact"]
         values.update(result_artifact_id=artifact["artifact_id"], result_run_id=artifact["run_id"])
@@ -2450,6 +3273,7 @@ def cmd_execute(configuration: control.Configuration, arguments: argparse.Namesp
     from hunter.evidence_intelligence.smart_prompt_routing import PromptAutomationVerifier
 
     run_id, attempt, control_sha = _run_context()
+    runtime_capacity = _runtime_capacity_evidence(configuration, argv=tuple(arguments.model_argv))
     # Issue #772: consume the job-scoped read credential inside this trusted process,
     # before constructing or launching any untrusted model/container process.
     grant_transport_token = os.environ.get(PROVENANCE_TOKEN_ENV, "").strip()
@@ -2534,6 +3358,8 @@ def cmd_execute(configuration: control.Configuration, arguments: argparse.Namesp
                 result_recipient=configuration.result_recipient,
                 prompt_verifier=PromptAutomationVerifier.from_environment(),
                 provider_probe=probe,
+                runtime_capacity=runtime_capacity,
+                repository=configuration.repository,
             ),
             isolation=isolation,
             workroot=workroot,
@@ -2610,9 +3436,15 @@ def cmd_execute_fallback(configuration: control.Configuration, arguments: argpar
     # ADR 0041 F1: anything refused before Codex is launched (no attestation, no owner sign-in, an expired device
     # code) ran no model. It is reported as such, so the request returns to pending for the owner's next approval.
     try:
+        model_argv = ("codex", "exec", "--model", arguments.model)
+        try:
+            runtime_capacity = _runtime_capacity_evidence(configuration, argv=model_argv)
+        except LifecycleRefused as refusal:
+            raise roles.RoleRefused("EXECUTION_NOT_STARTED", "fallback runtime capacity evidence refused") from refusal
         isolation = MacCodexIsolation(Path(arguments.checkout))
         workroot = WORK_ROOT / _secrets.token_hex(16)
         workroot.mkdir(mode=0o700)
+        _output(workroot_id=workroot.name)
         # Attest before the fallback key is even read: pinned bytes, principals, live denials.
         attestation = isolation.attest(workroot)
         outcome = roles.run_executor(
@@ -2623,15 +3455,23 @@ def cmd_execute_fallback(configuration: control.Configuration, arguments: argpar
             handoff_envelope=Path(arguments.handoff).read_bytes(),
             config=roles.ExecutorConfig(
                 remote=_remote(configuration),
-                model_argv=("codex", "exec", "--model", arguments.model),
+                model_argv=model_argv,
                 model_public_env=roles.MODEL_PUBLIC_ENVIRONMENT,
                 model_secret_env={},
                 handoff_key=_x25519(FALLBACK_HANDOFF_KEY_ENV),
                 result_recipient=configuration.result_recipient,
                 prompt_verifier=PromptAutomationVerifier.from_environment(),
+                runtime_capacity=runtime_capacity,
+                repository=configuration.repository,
+                stage_attestation_sha256=attestation,
             ),
             isolation=isolation,
             workroot=workroot,
+            checkpoint_envelope=(
+                Path(arguments.checkpoint).read_bytes()
+                if getattr(arguments, "checkpoint", None) and Path(arguments.checkpoint).is_file()
+                else None
+            ),
         )
     except roles.RoleRefused as refusal:
         if refusal.code != "EXECUTION_NOT_STARTED":
@@ -2644,11 +3484,36 @@ def cmd_execute_fallback(configuration: control.Configuration, arguments: argpar
             attestation_sha256="",
         )
         return 0
-    if outcome.sealed_result is not None:
+
+    def persist(path: Path, data: bytes) -> None:
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())
+
+    if outcome.sealed_checkpoint is not None:
+        # Keep the encrypted bytes outside the untrusted workspace and also
+        # hand them to the existing artifact upload before workroot cleanup.
+        checkpoint_out = getattr(arguments, "checkpoint_out", None)
+        if not checkpoint_out:
+            raise LifecycleRefused("MISSING_CONFIGURATION", "checkpoint output is required for staged delivery")
+        _output(checkpoint_sealed="true")
+        persist(workroot / "checkpoint.sealed", outcome.sealed_checkpoint)
+        persist(Path(checkpoint_out), outcome.sealed_checkpoint)
+    elif outcome.sealed_result is not None:
+        if view.staged_execution:
+            _output(sealed="true")
+            persist(workroot / "result.sealed", outcome.sealed_result)
         Path(arguments.out).write_bytes(outcome.sealed_result)
     elif outcome.advisory_code:
         print(f"fallback executor advisory: {outcome.advisory_code}")
     _output(
+        checkpoint_sealed="true" if outcome.sealed_checkpoint else "false",
+        checkpoint_artifact=(
+            state.stage_checkpoint_artifact_name(arguments.authorization_id, len(view.stage_checkpoints) + 1)
+            if outcome.sealed_checkpoint
+            else ""
+        ),
         advisory_code=outcome.advisory_code or "",
         sealed="true" if outcome.sealed_result else "false",
         result_artifact=state.fallback_result_artifact_name(arguments.authorization_id),
@@ -2956,6 +3821,8 @@ def _parser() -> argparse.ArgumentParser:
     execute.add_argument("--model-key-name", required=True)
     execute_fallback.add_argument("--handoff", required=True)
     execute_fallback.add_argument("--out", required=True)
+    execute_fallback.add_argument("--checkpoint")
+    execute_fallback.add_argument("--checkpoint-out")
     execute_fallback.add_argument("--model", required=True)
     # `--model-argv <command> [args...]` is not an argparse option: it is the tail boundary handled by
     # `parse_arguments`, so the model command's own options never reach the lifecycle parser.
@@ -2967,10 +3834,14 @@ def _parser() -> argparse.ArgumentParser:
     publish.add_argument("--workroot", required=True)
     ingest = add("knowledge-ingest", cmd_knowledge_ingest)
     ingest.add_argument("--expected-head", help="Exact PR HEAD of the trusted workflow completion")
+    ingest.add_argument("--native-event", action="store_true", help="Use the authenticated existing Reader completion")
     ingest.add_argument("--expected-base", help="Exact approved Base for the single-PR protected Bootstrap")
     ingest_scope = ingest.add_mutually_exclusive_group()
     ingest_scope.add_argument("--pr", type=int)
     ingest_scope.add_argument("--replay-pr737", action="store_true")
+    ingest_scope.add_argument(
+        "--refresh-stale", action="store_true", help="Trusted schedule: only missing/stale exact receipts"
+    )
     verified_outcome = add("verified-e2e-outcome", cmd_verified_e2e_outcome)
     verified_outcome.add_argument("--issue", type=int, required=True)
     verified_outcome.add_argument("--pr", type=int, required=True)
@@ -2985,6 +3856,7 @@ def _parser() -> argparse.ArgumentParser:
     remediate.add_argument("--issue", type=int)
     resolve = add("resolve-finding", cmd_resolve)
     resolve.add_argument("--issue", type=int)
+    resolve.add_argument("--native-event", action="store_true", help="Use the authenticated Knowledge completion")
     gate = add("candidate-gate", cmd_candidate_gate)
     gate.add_argument("--branch", required=True)
     gate.add_argument("--head-sha", required=True)
@@ -3007,6 +3879,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except control.FactsUnavailable as error:
         if arguments.command == "knowledge-ingest" and arguments.expected_base is not None:
             print(f"issue-agent exact receipt Bootstrap refused: {error}", file=sys.stderr)
+            return EXIT_REFUSED
+        if getattr(arguments, "native_event", False):
+            print(f"native learning evidence pending: {error}", file=sys.stderr)
             return EXIT_REFUSED
         print(f"issue-agent lifecycle no-op: {error}", file=sys.stderr)
         return (

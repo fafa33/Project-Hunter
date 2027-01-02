@@ -1,17 +1,24 @@
 name: Hunter Knowledge Learning
 on:
-  # Copilot review events are approval-held by GitHub before jobs start.
-  # Periodic trusted current-state catch-up covers reviews without bot runs.
-  schedule:
-    - cron: "17 * * * *"
+  # Only an owner-authored native reply wakes this read-only lane.
+  pull_request_review_comment:
+    types: [created, edited, deleted]
 permissions:
   contents: read
   pull-requests: read
 concurrency:
-  group: hunter-knowledge-learning-${{ github.event.pull_request.number || github.event.inputs.pr_number || github.event_name }}
-  cancel-in-progress: true
+  group: hunter-knowledge-learning-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
 jobs:
   learn:
+    if: >-
+      github.event.sender.login == github.repository_owner &&
+      github.event.sender.id == github.event.repository.owner.id &&
+      github.event.pull_request.state == 'open' &&
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.base.repo.id == github.event.repository.id &&
+      github.event.pull_request.head.repo.id == github.event.repository.id &&
+      github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -38,31 +45,22 @@ jobs:
             echo "available=false" >> "$GITHUB_OUTPUT"
             echo "Bootstrap: learning engine is not on trusted default branch yet; no candidate code will be executed."
           fi
-      - name: Resolve exact PR for review or scheduled catch-up
+      - name: Resolve exact PR for native owner review
         id: target
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           EVENT_PR: ${{ github.event.pull_request.number }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+          EVENT_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          if [[ -n "${EVENT_PR}" ]]; then
-            echo "number=${EVENT_PR}" >> "$GITHUB_OUTPUT"
-          else
-            # Rotate one PR per run across ALL open main PRs. The REST API
-            # pagination is required: --limit 100 silently starves later PRs.
-            open_pr_numbers="$(gh api --paginate "repos/${REPOSITORY}/pulls?state=open&base=main&per_page=100" --jq '.[].number' | sort -n)"
-            open_prs=()
-            if [[ -n "${open_pr_numbers}" ]]; then
-              mapfile -t open_prs <<< "${open_pr_numbers}"
-            fi
-            hour="$(( $(date -u +%s) / 3600 ))"
-            number=""
-            if (( ${#open_prs[@]} > 0 )); then
-              number="${open_prs[$((hour % ${#open_prs[@]}))]}"
-            fi
-            echo "number=${number}" >> "$GITHUB_OUTPUT"
-          fi
+          [[ "${EVENT_PR}" =~ ^[1-9][0-9]{0,9}$ && "${EVENT_HEAD}" =~ ^[0-9a-f]{40}$ && "${EVENT_BASE}" =~ ^[0-9a-f]{40}$ ]]
+          identity="$(gh pr view "$EVENT_PR" --repo "$REPOSITORY" --json headRefOid,baseRefOid,state --jq '.headRefOid + " " + .baseRefOid + " " + .state')"
+          [[ "$identity" == "$EVENT_HEAD $EVENT_BASE OPEN" ]] || exit 1
+          echo "number=$EVENT_PR" >> "$GITHUB_OUTPUT"
+          echo "HEAD_SHA=$EVENT_HEAD" >> "$GITHUB_ENV"
+          echo "BASE_SHA=$EVENT_BASE" >> "$GITHUB_ENV"
       - name: Build exact-head learning artifact
         if: steps.engine.outputs.available == 'true' && steps.target.outputs.number != ''
         env:
@@ -71,11 +69,8 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ steps.target.outputs.number }}
         run: |
-          HEAD_SHA="$(gh pr view "$PR_NUMBER" --repo "$REPOSITORY" --json headRefOid --jq .headRefOid)"
-          BASE_SHA="$(gh pr view "$PR_NUMBER" --repo "$REPOSITORY" --json baseRefOid --jq .baseRefOid)"
-          echo "HEAD_SHA=$HEAD_SHA" >> "$GITHUB_ENV"
-          echo "BASE_SHA=$BASE_SHA" >> "$GITHUB_ENV"
-          python scripts/hunter_collect_learning_observations.py --repository "$REPOSITORY" --pr "$PR_NUMBER" --head "$HEAD_SHA" --base "$BASE_SHA" > github-learning-observations.json
+          set -euo pipefail
+          python scripts/hunter_collect_learning_observations.py --repository "$REPOSITORY" --pr "$PR_NUMBER" --head "$HEAD_SHA" --base "$BASE_SHA" --preserve-owner-adjudication > github-learning-observations.json
           python scripts/hunter_collect_sonar_observations.py --project "fafa33_Project-Hunter" --pr "$PR_NUMBER" --head "$HEAD_SHA" --base "$BASE_SHA" > sonar-learning-observations.json
           python - <<'PY'
           import json
@@ -84,6 +79,19 @@ jobs:
           open("learning-observations.json", "w", encoding="utf-8").write(json.dumps(github + sonar, sort_keys=True, indent=2) + "\n")
           PY
           python scripts/hunter_incremental_knowledge.py --pr "$PR_NUMBER" --head "$HEAD_SHA" --base "$BASE_SHA" --observations learning-observations.json > hunter-learning-ledger.json
+          python - <<'PY_SOURCE'
+          import hashlib, json, os
+          from pathlib import Path
+          raw = Path("learning-observations.json").read_bytes()
+          document = {
+              "schema": "hunter-learning-source-v1", "repository": os.environ["REPOSITORY"],
+              "pr": int(os.environ["PR_NUMBER"]), "head": os.environ["HEAD_SHA"],
+              "base": os.environ["BASE_SHA"], "run_id": int(os.environ["GITHUB_RUN_ID"]),
+              "attempt": int(os.environ["GITHUB_RUN_ATTEMPT"]),
+              "observations_sha256": hashlib.sha256(raw).hexdigest(),
+          }
+          Path("learning-source.json").write_text(json.dumps(document, sort_keys=True) + "\n", encoding="utf-8")
+          PY_SOURCE
       - name: Render controlled canonical DPM candidate
         if: steps.engine.outputs.available == 'true' && steps.target.outputs.number != ''
         env:
@@ -115,6 +123,8 @@ jobs:
         with:
           name: hunter-learning
           path: |
+            learning-source.json
+            learning-observations.json
             hunter-learning-ledger.json
             hunter-defect-registry-candidate.json
             hunter-canonicalization-dry-run.log

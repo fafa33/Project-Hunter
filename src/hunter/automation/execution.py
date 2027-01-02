@@ -5,43 +5,26 @@ from collections.abc import Callable, Mapping
 from hunter.automation.models import AutomationPipelinePlan
 from hunter.execution.clock import FixedClock
 from hunter.intelligence.engines.contracts import IntelligenceEngine
-from hunter.intelligence.engines.developer.engine import DeveloperIntelligenceEngine
-from hunter.intelligence.engines.macro.engine import MacroIntelligenceEngine
-from hunter.intelligence.engines.narrative.engine import NarrativeIntelligenceEngine
-from hunter.intelligence.engines.news.engine import NewsIntelligenceEngine
-from hunter.intelligence.engines.onchain.engine import OnchainIntelligenceEngine
-from hunter.intelligence.engines.protocol.engine import ProtocolIntelligenceEngine
-from hunter.intelligence.engines.social.engine import SocialIntelligenceEngine
-from hunter.intelligence.engines.whale.engine import WhaleIntelligenceEngine
 from hunter.intelligence.fusion import CrossEngineFusionEngine
 from hunter.operational_corpus import monitor_due_predictions
 from hunter.opportunity import OpportunityTimingEngine
-from hunter.pipeline import PipelineOrchestrator
 from hunter.plugins.contracts import PersistenceAdapter, PipelineContext
 
 EngineBuilder = Callable[[], IntelligenceEngine]
-
-
-DEFAULT_ENGINE_BUILDERS: Mapping[str, EngineBuilder] = {
-    "macro-intelligence": MacroIntelligenceEngine,
-    "whale-intelligence": WhaleIntelligenceEngine,
-    "developer-intelligence": DeveloperIntelligenceEngine,
-    "protocol-intelligence": ProtocolIntelligenceEngine,
-    "news-intelligence": NewsIntelligenceEngine,
-    "narrative-intelligence": NarrativeIntelligenceEngine,
-    "social-intelligence": SocialIntelligenceEngine,
-    "onchain-intelligence": OnchainIntelligenceEngine,
-}
 
 
 class AutomationPipelineExecutor:
     def __init__(
         self,
         *,
-        engine_builders: Mapping[str, EngineBuilder] | None = None,
+        pipeline_run: Callable[..., PipelineContext],
+        engine_builders: Mapping[str, EngineBuilder],
         persistence_adapter: PersistenceAdapter | None = None,
     ) -> None:
-        self.engine_builders = engine_builders or DEFAULT_ENGINE_BUILDERS
+        if not callable(pipeline_run):
+            raise TypeError("pipeline_run must be callable")
+        self.pipeline_run = pipeline_run
+        self.engine_builders = engine_builders
         self.persistence_adapter = persistence_adapter
 
     def __call__(self, plan: AutomationPipelinePlan, context: PipelineContext) -> PipelineContext:
@@ -58,7 +41,7 @@ class AutomationPipelineExecutor:
             target_id=plan.target.target_id,
             target_type=plan.target.target_type,
         )
-        return PipelineOrchestrator().run(
+        return self.pipeline_run(
             context=context,
             intelligence_engines=_engines(plan, self.engine_builders),
             persistence_adapter=context.persistence_adapter,

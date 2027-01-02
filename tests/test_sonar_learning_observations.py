@@ -291,8 +291,9 @@ def test_sonar_preserves_material_finding_category_and_status_without_adjudicati
         assert observation["reviewed_head_sha"] == HEAD
 
 
-def test_material_sonar_finding_requires_exact_signed_resolution_in_existing_verdict():
-    from types import SimpleNamespace
+def test_material_sonar_finding_requires_exact_signed_resolution_in_existing_verdict() -> None:
+    from collections.abc import Mapping
+    from typing import Any
 
     from hunter.automation import issue_agent_knowledge as knowledge
 
@@ -304,15 +305,20 @@ def test_material_sonar_finding_requires_exact_signed_resolution_in_existing_ver
         "issueStatus": "FIXED",
     }
     [observation] = module.collect("fafa33_Project-Hunter", 494, HEAD, BASE, get_json=getter(issues=[issue]))
-    options = {"repository_id": 1292945327, "trusted_reviewers": frozenset()}
-    evidence = knowledge.finding_from_observation(observation, **options)
+    repository_id = 1292945327
+    trusted_reviewers: frozenset[str] = frozenset()
+    evidence = knowledge.finding_from_observation(
+        observation, repository_id=repository_id, trusted_reviewers=trusted_reviewers
+    )
     finding = evidence["finding_id"]
 
-    def verdict(view, row=observation):
-        return knowledge.receipt_verdict(view, [row], **options)[0]
+    def verdict(view: knowledge.KnowledgeView, row: Mapping[str, Any] = observation) -> str:
+        return knowledge.receipt_verdict(view, [row], repository_id=repository_id, trusted_reviewers=trusted_reviewers)[
+            0
+        ]
 
-    assert verdict(SimpleNamespace(findings={})) == "failure"
-    item = SimpleNamespace(
+    assert verdict(knowledge.KnowledgeView(repository_id=repository_id)) == "failure"
+    item = knowledge.Finding(
         ingested=evidence,
         receipt={
             "correction_commit": HEAD,
@@ -325,16 +331,16 @@ def test_material_sonar_finding_requires_exact_signed_resolution_in_existing_ver
             "regression_tests": ["tests/test_example.py::test_material"],
         },
     )
-    view = SimpleNamespace(findings={finding: item})
+    view = knowledge.KnowledgeView(repository_id=repository_id, findings={finding: item})
     assert verdict(view) == "success"
     assert verdict(view, {**observation, "reviewed_head_sha": "c" * 40}) == "failure"
     assert verdict(view, {**observation, "sonar_provider_status": "OPEN"}) == "failure"
     assert verdict(view, {**observation, "sonar_material_categories": []}) == "success"
+    item.receipt_v2_transport_only = True
+    assert verdict(view) == "failure"
 
 
 def test_disputed_sonar_status_cannot_erase_an_observed_material_finding():
-    from types import SimpleNamespace
-
     from hunter.automation import issue_agent_knowledge as knowledge
 
     key = "same-issue"
@@ -357,6 +363,9 @@ def test_disputed_sonar_status_cannot_erase_an_observed_material_finding():
     assert len(calls) == 5
 
     state, _ = knowledge.receipt_verdict(
-        SimpleNamespace(findings={}), [observation], repository_id=1292945327, trusted_reviewers=frozenset()
+        knowledge.KnowledgeView(repository_id=1292945327),
+        [observation],
+        repository_id=1292945327,
+        trusted_reviewers=frozenset(),
     )
     assert state == "failure"

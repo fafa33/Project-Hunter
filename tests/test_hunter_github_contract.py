@@ -293,3 +293,36 @@ def test_readiness_requires_official_publication_even_with_a_pinned_check():
     assert verify([status], lambda row, publisher: row == status and publisher == app)
     assert not verify([status, status], lambda *_: True)
     assert not verify([status, status | {"id": 6, "state": "failure"}], lambda *_: True)
+
+
+@pytest.mark.parametrize(
+    ("tool", "threshold", "alerts", "expected"),
+    [
+        ("CodeQL", "high_or_higher", "errors", True),
+        ("CodeQL", "medium_or_higher", "errors_and_warnings", True),
+        ("CodeQL", "critical", "errors", False),
+        ("CodeQL", "high_or_higher", "none", False),
+        ("other", "high_or_higher", "errors", False),
+    ],
+)
+def test_532_native_code_scanning_policy_not_a_status_pin(tool, threshold, alerts, expected):
+    contract = {
+        "rulesets": [
+            {
+                "target": "branch",
+                "bypass_actors": [],
+                "conditions": {"ref_name": {"include": ["refs/heads/main"], "exclude": []}},
+                "rules": [
+                    {
+                        "type": "code_scanning",
+                        "parameters": {
+                            "code_scanning_tools": [
+                                {"tool": tool, "security_alerts_threshold": threshold, "alerts_threshold": alerts}
+                            ]
+                        },
+                    }
+                ],
+            }
+        ]
+    }
+    assert hgcc.native_codeql_required(contract, target_ref="refs/heads/main") is expected

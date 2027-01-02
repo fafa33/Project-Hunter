@@ -554,6 +554,7 @@ def resolution_writes(
     remediated_head_sha: str,
     reply_comment_id: int,
     adoption_receipt_sha256: str | None = None,
+    owner_adjudication: Mapping[str, Any] | None = None,
 ) -> list[knowledge.Write]:
     """ADR 0039 L2/L7 (RD-6): the exact thread resolution, keyed by the finding and bound to the exact head.
 
@@ -571,17 +572,29 @@ def resolution_writes(
         "remediated_head_sha": remediated_head_sha,
         "reply_comment_id": reply_comment_id,
     }
+    if adoption_receipt_sha256 is None and owner_adjudication is not None:
+        return []
     if adoption_receipt_sha256 is None:
         if item.proven is None or item.proven["remediated_head_sha"] != remediated_head_sha:
             return []
     else:
         if (
             item.proven is not None
-            or knowledge.verified_manual_adoption_at_head(view, finding_id, exact_head=remediated_head_sha)
+            or knowledge.verified_manual_adoption_at_head(
+                view, finding_id, exact_head=remediated_head_sha, owner_adjudication=owner_adjudication
+            )
             != adoption_receipt_sha256
         ):
             return []
         evidence["adoption_receipt_sha256"] = adoption_receipt_sha256
+        scoped = item.receipt.get("adjudication") if item.receipt is not None else None
+        if scoped is not None:
+            if owner_adjudication is None or reply_comment_id != owner_adjudication.get("reply_comment_id"):
+                return []
+            evidence["owner_reply_sha256"] = owner_adjudication["reply_sha256"]
+            evidence["reviewed_base_sha"] = owner_adjudication["reviewed_base_sha"]
+        elif owner_adjudication is not None:
+            return []
     return [knowledge.Write("thread_resolved", evidence)]
 
 

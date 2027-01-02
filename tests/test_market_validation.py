@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from hunter.cli import main
 from hunter.market_validation import MarketValidationRenderer, MarketValidationRunner, compare_runs
 from hunter.market_validation.configuration import load_market_validation_config
 from hunter.market_validation.evidence import EvidenceCoverageAnalyzer, EvidenceReportRenderer
@@ -93,6 +92,8 @@ def test_market_validation_persistence_round_trip_and_sql_repositories() -> None
 
 
 def test_market_validation_cli_commands_execute() -> None:
+    from hunter.cli import main
+
     assert main(["market-validation", "run"]) == 0
     assert main(["market-validation", "report"]) == 0
     assert main(["market-validation", "compare", "a", "b"]) == 0
@@ -100,6 +101,8 @@ def test_market_validation_cli_commands_execute() -> None:
 
 
 def test_evidence_cli_commands_execute() -> None:
+    from hunter.cli import main
+
     assert main(["evidence", "status"]) == 0
     assert main(["evidence", "coverage"]) == 0
     assert main(["evidence", "validate"]) == 0
@@ -108,6 +111,8 @@ def test_evidence_cli_commands_execute() -> None:
 
 
 def test_market_validation_cli_report_uses_real_persisted_acquisition_evidence(capsys) -> None:
+    from hunter.cli import main
+
     assert main(["market-validation", "report"]) == 0
     report = capsys.readouterr().out
 
@@ -121,6 +126,8 @@ def test_market_validation_cli_report_uses_real_persisted_acquisition_evidence(c
 
 
 def test_explain_cli_uses_real_persisted_acquisition_evidence_not_empty_sources(capsys) -> None:
+    from hunter.cli import main
+
     assert main(["explain", "aave"]) == 0
     audit = capsys.readouterr().out
 
@@ -146,7 +153,13 @@ def test_market_validation_boundaries() -> None:
     assert "investment validity" not in market_validation_source.lower()
 
 
-def test_missing_upstream_records_cause_abstention_and_no_champion() -> None:
+def test_missing_upstream_records_cause_abstention_and_no_champion(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The canonical runtime must neither execute nor depend on the
+    # experimental Plugin lifecycle, even if that lifecycle would fail.
+    def forbidden(*args: object, **kwargs: object) -> None:
+        raise AssertionError("canonical Market Validation must not load experimental plugins")
+
+    monkeypatch.setattr("hunter.plugins.manager.PluginManager.load", forbidden)
     run = MarketValidationRunner(load_market_validation_config()).run()
 
     assert run.no_qualified_candidate is True

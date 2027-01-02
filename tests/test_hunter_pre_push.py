@@ -8,6 +8,7 @@ from types import SimpleNamespace
 
 import hunter_pr_preflight
 import hunter_pre_push
+import hunter_validation_receipt as validation_receipt
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,16 +31,14 @@ def _stub_issue_412_boundaries(monkeypatch) -> None:
     for, instead of turning every one of them into an end-to-end git fixture.
     """
 
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     monkeypatch.setattr(
         hunter_pre_push, "_run_hgcc_contract_check", lambda _repo: SimpleNamespace(returncode=0, stderr="")
     )
     monkeypatch.setattr(hunter_pre_push, "_validate_writer_provenance", lambda _head: None)
     monkeypatch.setattr(hunter_pre_push.provenance, "check_publish_range", lambda *_args: None)
     monkeypatch.setattr(hunter_pre_push, "_validate_receipt_freshness", lambda _head: None)
-    monkeypatch.setattr(hunter_pre_push, "_run_mapped_regressions", lambda _head: 0)
-    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda _head: 0)
-    monkeypatch.setattr(hunter_pre_push, "_run_workflow_trigger_contracts", lambda _head: 0)
+    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda _head, **_kwargs: 0)
     monkeypatch.setattr(hunter_pre_push, "report_pre_ready_review_state", lambda _head, _updates: None)
     monkeypatch.setattr(hunter_pre_push, "require_current_review_request_if_present", lambda _head, _updates: None)
 
@@ -77,7 +76,7 @@ def test_pre_push_blocks_when_applicable_preventive_obligations_fail(monkeypatch
     monkeypatch.setattr(hunter_pre_push.os, "chdir", lambda _path: None)
     _stub_issue_412_boundaries(monkeypatch)
     monkeypatch.setattr(hunter_pre_push, "_select_preflight_mode", lambda _head: hunter_pre_push.NORMAL_MODE)
-    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda _head: 9)
+    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda _head, **_kwargs: 9)
     monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", lambda: 0)
 
     assert hunter_pre_push.enforce_pre_push(_update()) == 9
@@ -284,29 +283,29 @@ def test_repository_derivation_prefers_canonical_upstream_over_the_fork(monkeypa
     that is the upstream remote, never the fork that happens to be ``origin``.
     """
 
-    def fake_git(*args: str) -> str:
+    def fake_git(root, *args: str) -> str:
         if args == ("config", "--get", "remote.origin.url"):
             return "git@github.com:fafa33/Project-Hunter-Fork.git"
         if args == ("config", "--get", "remote.upstream.url"):
             return "https://github.com/fafa33/Project-Hunter.git"
         raise AssertionError(args)
 
-    monkeypatch.setattr(hunter_pre_push, "_run_git", fake_git)
+    monkeypatch.setattr(validation_receipt, "_run_git", fake_git)
 
-    assert hunter_pre_push._repository_from_remotes() == "fafa33/Project-Hunter"
+    assert validation_receipt.repository_from_remotes() == "fafa33/Project-Hunter"
 
 
 def test_repository_derivation_falls_back_to_origin_in_a_direct_clone(monkeypatch) -> None:
     """No fork: origin names the canonical repository and is the only remote."""
 
-    def fake_git(*args: str) -> str:
+    def fake_git(root, *args: str) -> str:
         if args == ("config", "--get", "remote.origin.url"):
             return "https://github.com/fafa33/Project-Hunter.git"
         raise RuntimeError("remote.upstream does not exist")
 
-    monkeypatch.setattr(hunter_pre_push, "_run_git", fake_git)
+    monkeypatch.setattr(validation_receipt, "_run_git", fake_git)
 
-    assert hunter_pre_push._repository_from_remotes() == "fafa33/Project-Hunter"
+    assert validation_receipt.repository_from_remotes() == "fafa33/Project-Hunter"
 
 
 def test_pre_push_safety_lane_runs_aggregate_execution_and_reports_multiple_failures(monkeypatch, tmp_path) -> None:
@@ -373,7 +372,7 @@ def test_unsigned_candidate_safety_keeps_exact_head_and_gates_without_publicatio
         return 0
 
     monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", successful_safety)
-    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda _head: 0)
+    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda _head, **_kwargs: 0)
     monkeypatch.setattr(
         hunter_pre_push, "_validate_writer_provenance", lambda _head: pytest.fail("unsigned provenance")
     )
@@ -516,77 +515,127 @@ def test_m2_mapped_regressions_bind_exact_head_and_governed_base(monkeypatch) ->
     observed = []
     monkeypatch.setattr(hunter_pre_push.provenance, "resolve_governed_base", lambda head: HEAD_B)
 
-    def capture_run(args, **kwargs):
-        observed.append((args, kwargs))
-        return SimpleNamespace(returncode=0)
+    def capture(base, head, **kwargs):
+        observed.append((base, head, kwargs))
+        return 0
 
-    monkeypatch.setattr(hunter_pre_push.subprocess, "run", capture_run)
-    assert hunter_pre_push._run_mapped_regressions(HEAD_A) == 0
-    assert observed[0][0][-5:] == ("--base", HEAD_B, "--head", HEAD_A, "--run-focused")
+    monkeypatch.setattr("hunter_ci_impact.enforce_preventive_obligations", capture)
+    assert hunter_pre_push._run_preventive_obligations(HEAD_A) == 0
+    assert observed == [(HEAD_B, HEAD_A, {"include_local_stage_contracts": True})]
 
 
 def test_m2_mapped_regression_failure_is_not_silenced(monkeypatch) -> None:
     monkeypatch.setattr(hunter_pre_push.provenance, "resolve_governed_base", lambda head: HEAD_B)
-    monkeypatch.setattr(
-        hunter_pre_push.subprocess,
-        "run",
-        lambda *args, **kwargs: SimpleNamespace(returncode=7),
+    monkeypatch.setattr("hunter_ci_impact.enforce_preventive_obligations", lambda *_a, **_kw: 7)
+    assert hunter_pre_push._run_preventive_obligations(HEAD_A) == 7
+
+
+def test_m2_workflow_contracts_reject_malformed_rename(monkeypatch, tmp_path) -> None:
+    import hunter_ci_impact as impact
+
+    monkeypatch.setattr(impact, "load_obligations", lambda *_a: ((), ""))
+
+    def invalid(*_a, **_kw):
+        raise ValueError("malformed canonical rename")
+
+    monkeypatch.setattr(impact.review, "local_changes", invalid)
+    assert impact.enforce_preventive_obligations(HEAD_B, HEAD_A, cwd=tmp_path, include_local_stage_contracts=True) == 2
+
+
+def test_532_unified_pre_push_executes_unique_workflow_coverage_once(tmp_path) -> None:
+    import json
+    import subprocess
+
+    import hunter_ci_impact as impact
+
+    repo = tmp_path / "repo"
+    (repo / "tests").mkdir(parents=True)
+    (repo / "docs").mkdir()
+    marker = tmp_path / "test-body-witness"
+    local = "tests/test_workflow.py::test_local"
+    shared = "tests/test_workflow.py::test_shared"
+    hosted = "tests/test_workflow.py::test_hosted"
+    review = "tests/test_workflow.py::test_review"
+    workflow = ".github/workflows/changed.yml"
+    (repo / "tests/test_workflow.py").write_text(
+        "from pathlib import Path\n"
+        f"def test_local():\n    with Path({str(marker)!r}).open('a') as f: f.write('local\\n')\n"
+        f"def test_shared():\n    with Path({str(marker)!r}).open('a') as f: f.write('shared\\n')\n"
+        "def test_hosted(): raise AssertionError('owned by independent Hosted')\n"
+        "def test_review(): raise AssertionError('owned by Review')\n"
     )
-    assert hunter_pre_push._run_mapped_regressions(HEAD_A) == 7
+    entries = [
+        ("DFF-LOCAL", "local-pre-push", [local, shared]),
+        ("DFF-HOSTED", "hosted-gate", [hosted, shared]),
+        ("DFF-REVIEW", "review", [review]),
+    ]
+    doc: dict[str, list[dict[str, object]]] = {
+        "families": [
+            {
+                "id": fam,
+                "applicability": {"changed_paths": [workflow]},
+                "regression_evidence": selectors,
+                "prevention": {"boundary": boundary},
+            }
+            for fam, boundary, selectors in entries
+        ],
+        "preventive_obligations": [
+            {
+                "id": "PO-" + fam,
+                "families": [fam],
+                "finding_ids": ["finding"],
+                "changed_paths": [workflow],
+                "selectors": selectors,
+            }
+            for fam, _boundary, selectors in entries
+        ],
+    }
+    file = repo / "docs/DEFECT_REGISTRY.json"
+    file.write_text(json.dumps(doc))
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
 
-
-def test_m2_workflow_contracts_check_renamed_source(monkeypatch) -> None:
-    monkeypatch.setattr(hunter_pre_push.provenance, "resolve_governed_base", lambda _head: HEAD_B)
-    calls = []
-
-    def fake_run(args, **kwargs):
-        calls.append(args)
-        if len(calls) == 1:
-            return SimpleNamespace(returncode=0, stdout=b"R100\0.github/workflows/old.yml\0docs/old.yml\0")
-        return SimpleNamespace(returncode=0)
-
-    monkeypatch.setattr(hunter_pre_push.subprocess, "run", fake_run)
-    assert hunter_pre_push._run_workflow_trigger_contracts(HEAD_A) == 0
-    assert len(calls) == 2
-
-
-def test_m2_workflow_contracts_reject_malformed_rename(monkeypatch) -> None:
-    monkeypatch.setattr(hunter_pre_push.provenance, "resolve_governed_base", lambda _head: HEAD_B)
-    monkeypatch.setattr(
-        hunter_pre_push.subprocess,
-        "run",
-        lambda *_args, **_kwargs: SimpleNamespace(returncode=0, stdout=b"R100\0.github/workflows/old.yml\0"),
-    )
-    with pytest.raises(RuntimeError, match="malformed"):
-        hunter_pre_push._run_workflow_trigger_contracts(HEAD_A)
-
-
-def test_m2_workflow_contracts_skip_unchanged_workflows(monkeypatch) -> None:
-    monkeypatch.setattr(hunter_pre_push.provenance, "resolve_governed_base", lambda head: HEAD_B)
-    calls = []
-
-    def fake_run(args, **kwargs):
-        calls.append(args)
-        return SimpleNamespace(returncode=0, stdout=b"M\0scripts/hunter_pre_push.py\0")
-
-    monkeypatch.setattr(hunter_pre_push.subprocess, "run", fake_run)
-    assert hunter_pre_push._run_workflow_trigger_contracts(HEAD_A) == 0
-    assert len(calls) == 1
-
-
-def test_m2_workflow_contracts_fail_closed_on_changed_workflow(monkeypatch) -> None:
-    monkeypatch.setattr(hunter_pre_push.provenance, "resolve_governed_base", lambda head: HEAD_B)
-    calls = []
-
-    def fake_run(args, **kwargs):
-        calls.append(args)
-        return SimpleNamespace(
-            returncode=9 if len(calls) == 2 else 0, stdout=b"M\0.github/workflows/hunter-issue-agent-trigger.yml\0"
+    def commit(message):
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-qam",
+                message,
+            ],
+            check=True,
         )
+        return subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
 
-    monkeypatch.setattr(hunter_pre_push.subprocess, "run", fake_run)
-    assert hunter_pre_push._run_workflow_trigger_contracts(HEAD_A) == 9
-    assert len(calls) == 2
+    head = commit("base")
+    obligations, error = impact.load_obligations(repo)
+    assert not error
+    required, ownership = impact._local_pre_push_obligations(repo, head, head, obligations)
+    assert set(s for row in required for s in row["selectors"]) == {local, shared}
+    assert ownership["local_required_selectors"] == 2
+    assert ownership["deferred_other_stage_selectors"] == 2 and ownership["full_hosted_proof_required"]
+    record, code = impact.execute_obligations(repo, required)
+    assert code == 0 and not record["trusted_proof"]
+    assert sorted(marker.read_text().splitlines()) == ["local", "shared"]
+    execution = record["execution"]
+    assert isinstance(execution, dict)
+    assert sum(batch["tests"] for batch in execution["batches"]) == 2
+    prevention = doc["families"][0]["prevention"]
+    assert isinstance(prevention, dict)
+    prevention["boundary"] = "unknown"
+    file.write_text(json.dumps(doc))
+    blocked = commit("invalid stage")
+    with pytest.raises(ValueError, match="unverified prevention boundary"):
+        impact._local_pre_push_obligations(repo, head, blocked, obligations)
+    assert sorted(marker.read_text().splitlines()) == ["local", "shared"]
 
 
 def test_m2_nested_test_git_environment_does_not_inherit_push_repository(monkeypatch) -> None:
@@ -626,8 +675,6 @@ def test_issue_545_publish_provenance_uses_actual_remote_sha(monkeypatch, tmp_pa
     monkeypatch.setattr(
         hunter_pre_push, "_run_hgcc_contract_check", lambda *_: SimpleNamespace(returncode=0, stderr="")
     )
-    monkeypatch.setattr(hunter_pre_push, "_run_workflow_trigger_contracts", lambda *_: 0)
-    monkeypatch.setattr(hunter_pre_push, "_run_mapped_regressions", lambda *_: 0)
     # Exact branch HEAD is fixed, but each remote ref has a different old SHA.
     updates = [f"refs/heads/feature {HEAD_A} refs/heads/feature {HEAD_B}\n"]
     try:
@@ -691,3 +738,97 @@ def test_stale_review_request_is_diagnosed_before_expensive_push_checks(monkeypa
     monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", costly_check)
     assert hunter_pre_push.enforce_pre_push(_update()) == 9
     assert checked == [True]
+
+
+def test_transport_phase_consumes_only_signed_completion_without_body_reexecution(monkeypatch, tmp_path):
+    def fake_git(*args):
+        return {
+            ("rev-parse", "--show-toplevel"): str(tmp_path),
+            ("rev-parse", "HEAD"): HEAD_A,
+            ("status", "--porcelain=v1", "--untracked-files=normal"): "",
+        }[args]
+
+    monkeypatch.setattr(hunter_pre_push, "_run_git", fake_git)
+    monkeypatch.setattr(hunter_pre_push.os, "chdir", lambda _path: None)
+    _stub_issue_412_boundaries(monkeypatch)
+    monkeypatch.setattr(hunter_pre_push, "_select_preflight_mode", lambda _head: hunter_pre_push.NORMAL_MODE)
+    monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", lambda: pytest.fail("body reexecuted"))
+    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda *_a, **_k: pytest.fail("DPM reexecuted"))
+    seen = []
+    monkeypatch.setattr(
+        hunter_pre_push,
+        "_run_hgcc_contract_check",
+        lambda repo: seen.append(repo) or SimpleNamespace(returncode=0, stderr=""),
+    )
+    monkeypatch.setenv("HUNTER_PUSH_TRANSPORT_PHASE", "1")
+    monkeypatch.setattr(hunter_pre_push, "_local_push_completion", lambda *_a, **_k: False)
+    assert hunter_pre_push.enforce_pre_push(_update()) == 2
+    assert seen == ["fafa33/Project-Hunter"]
+    assert os.environ.get("HUNTER_PUSH_TRANSPORT_PHASE") is None
+    monkeypatch.setenv("HUNTER_PUSH_TRANSPORT_PHASE", "1")
+    monkeypatch.setattr(hunter_pre_push, "_local_push_completion", lambda *_a, **_k: True)
+    assert hunter_pre_push.enforce_pre_push(_update()) == 0
+    assert seen == ["fafa33/Project-Hunter", "fafa33/Project-Hunter"]
+
+
+def test_exact_transport_completion_authenticates_existing_signed_root(monkeypatch, tmp_path):
+    import hashlib
+    import subprocess
+
+    root = tmp_path.resolve()
+    key = root / "fixture-key"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key)], check=True)
+    signers = root / "signers"
+    signers.write_text("test@example.invalid " + key.with_suffix(".pub").read_text())
+    signer = validation_receipt.PreventiveSigner(key, signers, "test@example.invalid")
+    base = "b" * 40
+    head = HEAD_A
+    tree = "tree:" + "c" * 40
+    definition = "d" * 64
+    environment = "e" * 64
+    monkeypatch.setattr(validation_receipt, "preventive_signer", lambda *_a: signer)
+    monkeypatch.setattr(validation_receipt, "preventive_content_identity", lambda *_a: tree)
+    monkeypatch.setattr(validation_receipt, "definition_identity", lambda *_a: definition)
+    monkeypatch.setattr(validation_receipt, "_run_preventive_git", lambda *_a: ".git")
+    monkeypatch.setattr(hunter_pre_push.provenance, "resolve_governed_base", lambda *_a: base)
+    monkeypatch.setattr(validation_receipt, "preventive_environment_snapshot", lambda *_a: {"identity": environment})
+    env_state = {"identity": environment, "terminal_stable": "yes"}
+    plan = {
+        "head": head,
+        "base": base,
+        "tree": tree,
+        "definition": definition,
+        "environment": environment,
+        "packages": {"one": {"package_id": "unit"}},
+    }
+    document = {
+        "schema": validation_receipt.PREVENTIVE_CHECKPOINT_SCHEMA,
+        "trusted_proof": False,
+        "base": base,
+        "workspace": hashlib.sha256((str(root) + "\0.git").encode()).hexdigest(),
+        "units": {},
+        "environment_state": env_state,
+        "current": {
+            "head": head,
+            "tree": tree,
+            "state": "passed",
+            "units": {"one": {"outcome": "executed"}},
+            "plan": plan,
+            "plan_sha256": validation_receipt.preventive_unit_digest(plan),
+        },
+    }
+    assert validation_receipt.store_preventive_checkpoint(root, document, signer)
+    updates = hunter_pre_push._parse_updates(_update(head))
+    assert not hunter_pre_push._local_push_completion(root, head, updates)
+    assert hunter_pre_push._local_push_completion(root, head, updates, record=True)
+    assert hunter_pre_push._local_push_completion(root, head, updates)
+    assert not hunter_pre_push._local_push_completion(
+        root, head, hunter_pre_push._parse_updates(_update(head, remote_ref="refs/heads/other"))
+    )
+    assert not hunter_pre_push._local_push_completion(root, HEAD_B, updates)
+    monkeypatch.setattr(validation_receipt, "preventive_environment_snapshot", lambda *_a: {"identity": "f" * 64})
+    assert not hunter_pre_push._local_push_completion(root, head, updates)
+    monkeypatch.setattr(validation_receipt, "preventive_environment_snapshot", lambda *_a: {"identity": environment})
+    checkpoint = validation_receipt.preventive_checkpoint_path(root)
+    checkpoint.write_bytes(b"forged")
+    assert not hunter_pre_push._local_push_completion(root, head, updates)

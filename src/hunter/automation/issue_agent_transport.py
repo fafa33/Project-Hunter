@@ -39,7 +39,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 TRANSPORT_SCHEMA_VERSION: Final = "hunter-ia-sealed-transport-v1"
-PAYLOAD_KINDS: Final = frozenset({"handoff", "result"})
+PAYLOAD_KINDS: Final = frozenset({"handoff", "result", "checkpoint"})
 MAX_PLAINTEXT_BYTES: Final = 8 * 1024 * 1024
 _ENVELOPE_FIELDS: Final = frozenset({"aad", "epk", "nonce", "ciphertext"})
 _SHA40 = re.compile(r"[0-9a-f]{40}")
@@ -78,6 +78,10 @@ class TransportBinding:
     plaintext_sha256: str
     recipient_key_id: str
     schema_version: str = TRANSPORT_SCHEMA_VERSION
+    stage_index: int | None = None
+    stage_nonce: str | None = None
+    stage_run_id: int | None = None
+    stage_attestation_sha256: str | None = None
 
     def __post_init__(self) -> None:
         if self.schema_version != TRANSPORT_SCHEMA_VERSION or self.payload_kind not in PAYLOAD_KINDS:
@@ -101,9 +105,26 @@ class TransportBinding:
                 raise TransportIntegrityError(f"{name} must be a SHA-256 hex digest")
         if self.payload_kind == "handoff" and self.handoff_sha256 != self.plaintext_sha256:
             raise TransportIntegrityError("a handoff envelope's plaintext is the handoff itself")
+        stages = (self.stage_index, self.stage_nonce, self.stage_run_id, self.stage_attestation_sha256)
+        if self.payload_kind == "checkpoint":
+            if (
+                type(self.stage_index) is not int
+                or self.stage_index < 1
+                or type(self.stage_run_id) is not int
+                or self.stage_run_id < 1
+                or not isinstance(self.stage_nonce, str)
+                or _SHA64.fullmatch(self.stage_nonce) is None
+                or not isinstance(self.stage_attestation_sha256, str)
+                or _SHA64.fullmatch(self.stage_attestation_sha256) is None
+            ):
+                raise TransportIntegrityError("checkpoint requires exact stage provenance")
+        elif any(value is not None for value in stages):
+            raise TransportIntegrityError("stage provenance cannot be used with handoff or final result")
 
     def as_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        # Preserve byte-exact historical envelopes; checkpoint uses the same
+        # transport and its own existing HKDF payload-kind domain.
+        return {key: value for key, value in asdict(self).items() if value is not None}
 
     def digest(self) -> str:
         return hashlib.sha256(_canonical(self.as_dict())).hexdigest()

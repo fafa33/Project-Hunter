@@ -7,8 +7,9 @@ name: Hunter / Issue Agent Reconcile
 # While config/issue_agent_trust_roots.json is unprovisioned it refuses MISSING_CONFIGURATION (S5 inert).
 
 on:
-  schedule:
-    - cron: "17,47 * * * *"
+  workflow_run:
+    workflows: [Hunter / Issue Agent Knowledge]
+    types: [completed]
   workflow_dispatch:
 
 permissions: {}
@@ -24,7 +25,7 @@ concurrency:
 jobs:
   reconcile:
     name: reconcile
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'fafa33/Project-Hunter' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: hunter-issue-agent-control
@@ -36,7 +37,8 @@ jobs:
       - name: Checkout trusted main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          repository: fafa33/Project-Hunter
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -52,7 +54,7 @@ jobs:
 
   remediate:
     name: remediate
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'fafa33/Project-Hunter' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: hunter-issue-agent-control
@@ -65,7 +67,8 @@ jobs:
       - name: Checkout trusted main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          repository: fafa33/Project-Hunter
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -86,8 +89,18 @@ jobs:
   resolve-finding:
     name: resolve-finding
     if: >-
-      github.event_name == 'schedule' ||
-      github.event_name == 'workflow_dispatch'
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.name == 'Hunter / Issue Agent Knowledge' &&
+        github.event.workflow_run.display_title == 'Hunter Knowledge Resolve Native' &&
+        github.event.workflow_run.path == '.github/workflows/hunter-issue-agent-knowledge.yml' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.event == 'workflow_run' &&
+        github.event.workflow_run.status == 'completed' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.run_attempt == 1))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: hunter-issue-agent-control
@@ -95,12 +108,13 @@ jobs:
     # exact review thread after proof; no workflow dispatch is performed by this job.
     permissions:
       contents: write
+      actions: read
       pull-requests: write
     steps:
       - name: Checkout trusted main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.repository.default_branch }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -114,7 +128,12 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY: ${{ secrets.HUNTER_ISSUE_AGENT_STATE_SIGNING_KEY }}
           HUNTER_RESOLUTION_EVIDENCE_PATH: ${{ runner.temp }}/resolution-evidence.json
-        run: python scripts/hunter_issue_agent_lifecycle.py resolve-finding
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
+            python scripts/hunter_issue_agent_lifecycle.py resolve-finding --native-event
+          else
+            python scripts/hunter_issue_agent_lifecycle.py resolve-finding
+          fi
       # The jobs API has no `steps[].outputs`. The trusted reconciler therefore
       # reads this immutable, digest-bound artifact from the authenticated
       # Actions API, keyed by this exact run id and attempt.

@@ -937,3 +937,158 @@ def test_a_trusted_publisher_refusal_selects_its_terminal_code(code: str) -> Non
 def test_a_refusal_outside_the_stage_vocabulary_is_never_a_terminal_code(until: str, facts: dict[str, Any]) -> None:
     with pytest.raises(state.LedgerSchemaError):
         state.advance(_view(until), Facts(**DONE, remote_branch_head=None, open_draft_pr=None, **facts))
+
+
+def test_knowledge_layout_atomic_recovery_and_fixed_other_ledgers(
+    remote: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _store(remote, tmp_path, "knowledge")
+    ref = state.LEDGER_REF_PREFIX + "knowledge"
+    files = {"record.json": b'{"fixture":true}', "invariant-000001.utf8": "دانش کامل".encode()}
+    original = store._git
+
+    def lost_ack(*args: Any, **kwargs: Any) -> bytes:
+        result = original(*args, **kwargs)
+        if args[0] == "push":
+            raise LedgerError("lost acknowledgement after local fixture commit")
+        return result
+
+    monkeypatch.setattr(store, "_git", lost_ack)
+    head = store.append_files(ref, None, files, message="test-only", timestamp="2026-10-04T12:00:00Z")
+    resumed = _store(remote, tmp_path, "resumed")
+    actual: list[dict[str, bytes]] = []
+
+    def consume(record: bytes, load: Any) -> None:
+        assert record == files["record.json"]
+        actual.append(load({"invariant-000001.utf8": len(files["invariant-000001.utf8"])}))
+
+    assert resumed.read_knowledge_files(consume) == head
+    assert actual == [{"invariant-000001.utf8": files["invariant-000001.utf8"]}]
+    assert resumed.append_files(ref, None, files, message="test-only", timestamp="2026-10-04T12:00:00Z") == head
+    with pytest.raises(LedgerCorruptError, match="layout"):
+        resumed.read_files(ref, frozenset({"record.json"}))
+    with pytest.raises(LedgerConflictError):
+        resumed.append_files(
+            ref, None, {**files, "record.json": b"other"}, message="test-only", timestamp="2026-10-04T12:00:00Z"
+        )
+
+
+@pytest.mark.parametrize("mode", ["100755", "120000"])
+def test_knowledge_layout_rejects_nonregular_attachment_before_consume(remote: str, tmp_path: Path, mode: str) -> None:
+    store = _store(remote, tmp_path, "knowledge")
+    ref = state.LEDGER_REF_PREFIX + "knowledge"
+    blob = store._git("hash-object", "-w", "--stdin", stdin=b"data").decode().strip()
+    tree = (
+        store._git(
+            "mktree", stdin=f"100644 blob {blob}\trecord.json\n{mode} blob {blob}\tinvariant-000001.utf8\n".encode()
+        )
+        .decode()
+        .strip()
+    )
+    commit = (
+        store._git(
+            "commit-tree",
+            tree,
+            "-m",
+            "malformed fixture",
+            env={
+                "GIT_AUTHOR_NAME": "fixture",
+                "GIT_AUTHOR_EMAIL": "fixture@example.invalid",
+                "GIT_COMMITTER_NAME": "fixture",
+                "GIT_COMMITTER_EMAIL": "fixture@example.invalid",
+            },
+        )
+        .decode()
+        .strip()
+    )
+    store._git("push", "--quiet", remote, f"{commit}:{ref}")
+    with pytest.raises(LedgerCorruptError, match="layout"):
+        store.read_knowledge_files(lambda *_: pytest.fail("invalid mode reached consumer"))
+
+
+def test_532_stage_receipt_is_not_mission_completion_and_claims_exact_nonce() -> None:
+    bound = authorized_evidence()
+    bound["task_scope"]["allowed_paths"].append("docs/second.md")
+    bound["lineage"].update(
+        adaptive_plan_sha256=bound["lineage"]["prompt_sha256"],
+        adaptive_unit_count=2,
+        adaptive_required_rule_count=2,
+        adaptive_execution="staged-v1",
+    )
+    fallback_id = state.execution_identity(
+        authorization_id=AUTH, authorize_run_id=100, control_sha=CONTROL, handoff_sha256=HANDOFF, execution_attempt=2
+    )
+    second = {**_artifact(12), "recipient_key_id": "3" * 64}
+    bound["fallback"] = {"execution_id": fallback_id, "handoff_artifact": second}
+    chain = Chain().transition(state.AUTHORIZED, bound, "authorize")
+    chain.transition(
+        state.FALLBACK_AUTHORIZED,
+        {
+            "primary_executor_job_id": 5,
+            "primary_executor_conclusion": "success",
+            "primary_cause": "RATE_LIMIT",
+            "stderr_category": "RATE_LIMIT",
+            "probe_category": "RATE_LIMIT",
+            "primary_result_artifacts": 0,
+            "fallback_executor": "codex",
+            "fallback_execution_id": fallback_id,
+        },
+        "bind",
+    )
+    chain.add(
+        chain.make(
+            "resume_requested",
+            state.FALLBACK_AUTHORIZED,
+            {"stage": "fallback", "nonce": "1" * 64, "attempt": 1, "dispatched_at": "2026-10-04T11:00:00Z"},
+            _by("owner-decision"),
+        )
+    )
+    chain.add(
+        chain.make("resume_bound", state.FALLBACK_AUTHORIZED, {"nonce": "1" * 64, "run_id": 101}, _by("bind", 101))
+    )
+    checkpoint = {
+        "nonce": "1" * 64,
+        "stage_index": 1,
+        "plan_sha256": bound["lineage"]["prompt_sha256"],
+        "checkpoint_artifact": {**_artifact(13), "run_id": 101, "recipient_key_id": "3" * 64},
+        "checkpoint_plaintext_sha256": "7" * 64,
+        "executor_job_id": 6,
+        "attestation_sha256": "8" * 64,
+    }
+    bad = {**checkpoint, "stage_index": 2}
+    reject(chain, chain.make("stage_checkpoint", state.FALLBACK_AUTHORIZED, bad, _by("bind", 101)), "stage")
+    bad = {**checkpoint, "nonce": "2" * 64}
+    reject(chain, chain.make("stage_checkpoint", state.FALLBACK_AUTHORIZED, bad, _by("bind", 101)), "nonce")
+    chain.add(chain.make("stage_checkpoint", state.FALLBACK_AUTHORIZED, checkpoint, _by("bind", 101)))
+    view = chain.view.authorizations[AUTH]
+    assert view.state == state.FALLBACK_AUTHORIZED and view.pending_resume is None
+    assert view.latest_stage_checkpoint == checkpoint
+    assert (
+        state.advance(view, Facts(stage_run_active=False, remote_branch_head=None, open_draft_pr=None)).action
+        == "resume"
+    )
+    reject(chain, chain.make("stage_checkpoint", state.FALLBACK_AUTHORIZED, checkpoint, _by("bind", 101)), "nonce")
+
+
+def test_532_shared_record_signing_preserves_domains_and_error_identity() -> None:
+    from hunter import record_signing as signing
+
+    payload = {"z": "داده", "a": [1, True]}
+    key = Ed25519PrivateKey.from_private_bytes(b"\x19" * 32)
+    public = key.public_key()
+    expected = '{"a":[1,true],"z":"داده"}'.encode()
+    for domain in (state.STATE_SIGNATURE_DOMAIN, "hunter-onchain-evidence-test-v1", "redo-domain-fixture"):
+        signed = signing.sign_record(payload, key, domain=domain)
+        assert signing.canonical_json(payload) == expected
+        assert signed["signature"]["domain"] == domain
+        assert signed["signature"]["value"] == key.sign(domain.encode() + b"\0" + expected).hex()
+        assert signed == state.sign_record(payload, key, domain=domain)
+        keys = {signing.public_key_id(public): public}
+        signing.verify_record_signature(signed, keys, domain=domain)
+        with pytest.raises(state.LedgerCorruptError):
+            signing.verify_record_signature({**signed, "a": [2, True]}, keys, domain=domain)
+        with pytest.raises(state.LedgerError):
+            signing.verify_record_signature(signed, keys, domain=domain + "-wrong")
+    assert state.sign_record is signing.sign_record
+    assert state.verify_record_signature is signing.verify_record_signature
+    assert state.LedgerError is signing.LedgerError and state.LedgerCorruptError is signing.LedgerCorruptError

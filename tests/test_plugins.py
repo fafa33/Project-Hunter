@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -8,7 +9,7 @@ import pytest
 from hunter.pipeline import PipelineOrchestrator
 from hunter.plugins.contracts import PipelineContext, PluginMetadata
 from hunter.plugins.discovery import PluginDiscovery
-from hunter.plugins.exceptions import PluginDependencyError, PluginValidationError
+from hunter.plugins.exceptions import PluginDependencyError, PluginDiscoveryError, PluginValidationError
 from hunter.plugins.manager import PluginManager
 from hunter.plugins.registry import PluginRegistry
 from hunter.plugins.validator import PluginValidator
@@ -191,3 +192,59 @@ def test_version_compatibility_rejects_old_dependencies() -> None:
                 plugin("beta", dependencies=("alpha>=2.0.0",)),
             ]
         )
+
+
+def test_532_builtin_plugin_manager_does_not_import_dynamic_discovery(tmp_path: Path) -> None:
+    from preventive_test_support import _candidate_python
+
+    script = """
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from hunter.plugins.contracts import PluginMetadata
+from hunter.plugins.manager import PluginManager
+assert 'hunter.plugins.discovery' not in sys.modules
+builtin = SimpleNamespace(metadata=PluginMetadata('builtin', 'Builtin', '1.0.0', 'Hunter', 'Built-in', 'macro', capabilities=('analyze',)))
+manager = PluginManager()
+assert manager.load(config_path=Path(sys.argv[1]), built_in_plugins=[builtin]) == [builtin]
+assert manager.registry.get('builtin') is builtin
+assert 'hunter.plugins.discovery' not in sys.modules
+"""
+    config = tmp_path / "plugins.yaml"
+    config.write_text("module_paths: []\n", encoding="utf-8")
+    completed = _candidate_python(script, str(config))
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+
+
+def test_532_configured_dynamic_plugin_and_injected_discovery_remain_supported(tmp_path, monkeypatch) -> None:
+    name = "hunter_test_configured_plugin"
+    module_path = tmp_path / (name + ".py")
+    module_path.write_text(
+        "from test_plugins import plugin\ndef create(): return plugin('dynamic')\n", encoding="utf-8"
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+    assert name not in sys.modules
+    config = tmp_path / "plugins.yaml"
+    config.write_text(f"module_paths: ['{name}:create']\n", encoding="utf-8")
+    builtin = plugin("builtin")
+    manager = PluginManager()
+    try:
+        loaded = manager.load(config_path=config, built_in_plugins=[builtin])
+        assert name in sys.modules
+        assert [item.metadata.id for item in loaded] == ["builtin", "dynamic"]
+        assert loaded[0] is builtin
+        dynamic = loaded[1]
+        assert manager.registry.get("dynamic") is dynamic
+        config.write_text(f"module_paths: ['{name}:missing']\n", encoding="utf-8")
+        with pytest.raises(PluginDiscoveryError):
+            PluginManager().load(config_path=config)
+
+        class Injected(PluginDiscovery):
+            def discover(self, **kwargs):
+                assert kwargs["module_paths"] == ()
+                return [dynamic]
+
+        config.write_text("module_paths: []\n", encoding="utf-8")
+        assert PluginManager(discovery=Injected()).load(config_path=config) == [dynamic]
+    finally:
+        sys.modules.pop(name, None)

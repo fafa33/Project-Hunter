@@ -9,8 +9,12 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from typing import Any
 
-from hunter.evidence_intelligence.canonical_knowledge_integration import CanonicalIntegrationAuthority
-from hunter.evidence_intelligence.incremental_knowledge_learning import LEDGER_SCHEMA
+from hunter.automation import issue_agent_knowledge as knowledge
+from hunter.evidence_intelligence.canonical_knowledge_integration import (
+    CanonicalIntegrationAuthority,
+    scoped_receipt_binding,
+)
+from hunter.evidence_intelligence.incremental_knowledge_learning import LEDGER_SCHEMA, build_learning_ledger
 from hunter.evidence_intelligence.knowledge_extraction_authority import (
     SCHEMA_VERSION,
     KnowledgeExtractionAuthority,
@@ -36,6 +40,7 @@ class ControlledLearningIntegrationResult:
     changed: bool
     integrated_proposal_ids: tuple[str, ...]
     skipped_items: int
+    pending_adjudication: int = 0
 
 
 def _digest(value: Any) -> str:
@@ -79,7 +84,7 @@ def _proposal_from_dict(raw: Any) -> KnowledgeExtractionProposal:
         "canonical_write_authorized",
         "rationale",
     }
-    if set(raw) != expected or not isinstance(raw.get("finding"), dict):
+    if not expected <= set(raw) <= expected | {"scoped_clause"} or not isinstance(raw.get("finding"), dict):
         raise ControlledLearningIntegrationError("proposal fields are not canonical")
     finding_payload = dict(raw["finding"])
     for field in ("affected_paths", "regression_evidence"):
@@ -98,14 +103,18 @@ def _proposal_from_dict(raw: Any) -> KnowledgeExtractionProposal:
         canonical_family_id=raw["canonical_family_id"],
         canonical_write_authorized=raw["canonical_write_authorized"],
         rationale=raw["rationale"],
+        scoped_clause=raw.get("scoped_clause"),
     )
 
 
-def integrate_learning_ledger(ledger: Any, registry_bytes: bytes) -> ControlledLearningIntegrationResult:
+def integrate_learning_ledger(
+    ledger: Any, registry_bytes: bytes, *, verified_knowledge: knowledge.KnowledgeView | None = None
+) -> ControlledLearningIntegrationResult:
     ledger = _verify_ledger(ledger)
     initial = bytes(registry_bytes)
     proposals = []
     skipped = 0
+    pending = 0
     with NamedTemporaryFile(prefix="hunter-registry-", suffix=".json") as registry_file:
         registry_file.write(initial)
         registry_file.flush()
@@ -118,6 +127,8 @@ def integrate_learning_ledger(ledger: Any, registry_bytes: bytes) -> ControlledL
             if state not in _ALLOWED_STATES:
                 raise ControlledLearningIntegrationError("learning ledger item state is unsupported")
             if state != "existing-family":
+                if isinstance(item.get("observation"), dict) and "owner_adjudication" in item["observation"]:
+                    pending += 1
                 skipped += 1
                 continue
             supplied = _proposal_from_dict(item.get("proposal"))
@@ -130,33 +141,75 @@ def integrate_learning_ledger(ledger: Any, registry_bytes: bytes) -> ControlledL
             ):
                 raise ControlledLearningIntegrationError("proposal is not bound to the exact ledger identity")
             integration = CanonicalIntegrationAuthority()
-            try:
-                if integration.already_integrated(supplied, initial):
-                    continue
-            except ValueError as error:
-                raise ControlledLearningIntegrationError(
-                    "ledger proposal does not replay against canonical registry"
-                ) from error
-            if authority.extract(finding) != supplied:
-                raise ControlledLearningIntegrationError("ledger proposal does not replay against canonical registry")
+            if "owner_adjudication" in item["observation"] or finding.owner_adjudication is not None:
+                # The signed receipt and the actual observation must identify the
+                # same scoped proposal. A locally recomputed ledger digest alone
+                # is never authority to replace owner provenance.
+                try:
+                    fresh_item = build_learning_ledger(
+                        ledger["source_pr"],
+                        ledger["reviewed_head_sha"],
+                        ledger["reviewed_base_sha"],
+                        [item["observation"]],
+                        registry_path,
+                    )["items"][0]
+                    if (
+                        fresh_item["state"] != "existing-family"
+                        or fresh_item["observation_id"] != item["observation_id"]
+                    ):
+                        raise ValueError("scoped proposal is not reproduced by observation")
+                    fresh = _proposal_from_dict(fresh_item["proposal"])
+                    if fresh.finding != finding or supplied.scoped_clause is None or fresh.scoped_clause is None:
+                        raise ValueError("scoped proposal differs from observation")
+                    if supplied.scoped_clause.get(
+                        "registry_digest"
+                    ) != supplied.registry_digest or supplied.proposal_id != authority._proposal_id(
+                        finding,
+                        supplied.registry_digest,
+                        supplied.outcome,
+                        supplied.canonical_family_id,
+                        supplied.rationale,
+                        supplied.scoped_clause,
+                    ):
+                        raise ValueError("scoped proposal identity invalid")
+                    binding = scoped_receipt_binding(fresh, verified_knowledge)
+                    if binding is None:
+                        pending += 1
+                        skipped += 1
+                        continue
+                    if integration.already_integrated(fresh, initial):
+                        if supplied != fresh and supplied.scoped_clause != binding:
+                            raise ValueError("stale scoped replay is not the signed binding")
+                        continue
+                    if supplied != fresh or binding != fresh.scoped_clause:
+                        raise ValueError("scoped receipt registry snapshot is stale")
+                except (ValueError, KeyError, TypeError) as error:
+                    raise ControlledLearningIntegrationError(
+                        "scoped ledger proposal does not replay against canonical registry"
+                    ) from error
+            else:
+                try:
+                    if integration.already_integrated(supplied, initial):
+                        continue
+                except ValueError as error:
+                    raise ControlledLearningIntegrationError(
+                        "ledger proposal does not replay against canonical registry"
+                    ) from error
+                if authority.extract(finding) != supplied:
+                    raise ControlledLearningIntegrationError(
+                        "ledger proposal does not replay against canonical registry"
+                    )
             proposals.append(supplied)
-        current = initial
-        integrated = []
-        for supplied in proposals:
-            registry_file.seek(0)
-            registry_file.truncate()
-            registry_file.write(current)
-            registry_file.flush()
-            fresh = KnowledgeExtractionAuthority(registry_path).extract(supplied.finding)
-            if fresh.outcome != "existing-family":
-                raise ControlledLearningIntegrationError("proposal no longer maps to an existing canonical family")
-            result = CanonicalIntegrationAuthority().integrate(fresh, current)
-            current = result.registry_bytes
-            integrated.append(fresh.proposal_id)
-    return ControlledLearningIntegrationResult(current, current != initial, tuple(integrated), skipped)
+        current = CanonicalIntegrationAuthority().integrate_batch(
+            proposals, initial, verified_knowledge=verified_knowledge
+        )
+        integrated = [proposal.proposal_id for proposal in proposals]
+    return ControlledLearningIntegrationResult(current, current != initial, tuple(integrated), skipped, pending)
 
 
-def materialize_learning_ledger(*, dry_run: bool = False) -> ControlledLearningIntegrationResult:
+def materialize_learning_ledger(
+    *, dry_run: bool = False, verified_knowledge: knowledge.KnowledgeView | None = None
+) -> ControlledLearningIntegrationResult:
     """Materialize one verified ledger into a governed registry candidate.
 
     This function has repository-content authority only.  It never commits,
@@ -171,7 +224,7 @@ def materialize_learning_ledger(*, dry_run: bool = False) -> ControlledLearningI
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise ControlledLearningIntegrationError("learning promotion inputs are unavailable or malformed") from error
 
-    result = integrate_learning_ledger(ledger, registry_bytes)
+    result = integrate_learning_ledger(ledger, registry_bytes, verified_knowledge=verified_knowledge)
     if dry_run or not result.changed:
         return result
 

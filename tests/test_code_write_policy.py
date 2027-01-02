@@ -26,8 +26,8 @@ def test_code_write_policy_requires_draft_until_exact_head_admission() -> None:
 
     assert progression["unadmitted_head_state"] == "draft"
     assert "exact-head" in progression["ready_requires"]
-    assert "Pre-PR Preflight" in progression["ready_requires"]
-    assert progression["auto_ready"] is False
+    assert "Trusted Preflight Upgrade" in progression["ready_requires"]
+    assert progression["auto_ready"] == "trusted-exact-code-admission-only"
     assert progression["requires_current_head_review_authority"] is False
     assert progression["external_llm_review_required_for_merge"] is False
     assert progression["requires_current_head_codex_review"] is False
@@ -185,40 +185,39 @@ def test_defect_prevention_guard_validates_code_write_policy() -> None:
     assert prevention.validate_code_write_policy() == []
 
 
-def test_protected_bootstrap_preserves_baseline_and_requires_new_exact_code_contract(monkeypatch, tmp_path):
-    policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text())
+@pytest.mark.parametrize("mutation", ["legacy_ready", "missing_native", "missing_owner", "auto_merge"])
+def test_532_stage_two_requires_exact_code_contract(monkeypatch, tmp_path, mutation) -> None:
+    policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
     target = tmp_path / "CODE_WRITE_POLICY.json"
     monkeypatch.setattr(prevention, "WRITE_POLICY_PATH", target)
-    target.write_text(json.dumps(policy))
+    target.write_text(json.dumps(policy), encoding="utf-8")
     assert prevention.validate_code_write_policy() == []
+
     progression = policy["review_progression"]
-    progression["ready_requires"] += " changed"
-    target.write_text(json.dumps(policy))
-    assert prevention.validate_code_write_policy()
-    progression["auto_ready"] = "trusted-exact-code-admission-only"
-    progression["ready_requires"] = (
-        "successful exact-head Trusted Preflight Upgrade, complete structured evidence, "
-        "no unresolved validated findings or review threads, and green required native code/security checks; "
-        "review eligibility is not final readiness or authority activation; "
-        "external LLM review is defense-in-depth and owner authorization alone permits Merge"
-    )
-    admission = policy["connector_write_ingress"]["hosted_admission"]
-    admission["auto_ready"] = "trusted-exact-code-admission-only"
-    target.write_text(json.dumps(policy))
-    assert prevention.validate_code_write_policy() == []
-    admission["auto_merge"] = True
-    target.write_text(json.dumps(policy))
-    assert any("automatic merge" in e for e in prevention.validate_code_write_policy())
-    admission["auto_merge"] = False
-    progression["ready_requires"] = progression["ready_requires"].replace(
-        "Trusted Preflight Upgrade", "Pre-PR Preflight"
-    )
-    target.write_text(json.dumps(policy))
-    assert any("exact-head Trusted" in e or "exact Trusted" in e for e in prevention.validate_code_write_policy())
+    if mutation == "legacy_ready":
+        progression["auto_ready"] = False
+        progression["ready_requires"] = "successful exact-head Pre-PR Preflight"
+        policy["connector_write_ingress"]["hosted_admission"]["auto_ready"] = False
+        expected = "exact-code admission"
+    elif mutation == "missing_native":
+        progression["ready_requires"] = progression["ready_requires"].replace(
+            "green required native code/security checks", ""
+        )
+        expected = "native protection"
+    elif mutation == "missing_owner":
+        progression["ready_requires"] = progression["ready_requires"].replace(
+            "owner authorization alone permits Merge", ""
+        )
+        expected = "native protection"
+    else:
+        policy["connector_write_ingress"]["hosted_admission"]["auto_merge"] = True
+        expected = "automatic merge"
+    target.write_text(json.dumps(policy), encoding="utf-8")
+    assert any(expected in error for error in prevention.validate_code_write_policy())
 
 
 @pytest.mark.parametrize("section", ["ready", "admission"])
-def test_protected_bootstrap_rejects_same_file_policy_mutation(monkeypatch, tmp_path, section) -> None:
+def test_532_stage_two_rejects_same_file_policy_mutation(monkeypatch, tmp_path, section) -> None:
     policy = json.loads((ROOT / "docs" / "CODE_WRITE_POLICY.json").read_text(encoding="utf-8"))
     script = tmp_path / "scripts" / "hunter_defect_prevention_preflight.py"
     target = tmp_path / "docs" / "CODE_WRITE_POLICY.json"
@@ -229,14 +228,13 @@ def test_protected_bootstrap_rejects_same_file_policy_mutation(monkeypatch, tmp_
     target.write_text(json.dumps(policy), encoding="utf-8")
     assert prevention.validate_code_write_policy() == []
 
-    # Ordinary checkout: the alleged protected reference and candidate path
-    # are identical. A changed policy must never become its own baseline.
+    # Ordinary checkout: no legacy exemption, including when paths coincide.
     if section == "ready":
         policy["review_progression"]["ready_requires"] = "Pre-PR Preflight (not bound to any HEAD)"
         expected = "Ready progression must require exact Trusted proof"
     else:
         policy["connector_write_ingress"]["hosted_admission"]["status_context_prefix"] = "Untrusted status / PR #"
-        expected = "connector Ready progression must use protected exact-code admission only"
+        expected = "connector write ingress must name the trusted hosted exact-head proof status"
     target.write_text(json.dumps(policy), encoding="utf-8")
     assert any(expected in error for error in prevention.validate_code_write_policy())
 
@@ -372,7 +370,7 @@ def test_code_write_policy_grants_only_a_narrow_connector_write_ingress() -> Non
     assert grant["require_exact_base_tip"] is True
     assert grant["local_pre_push_equivalent"] is False
     assert grant["hosted_admission"]["unadmitted_head_state"] == "draft"
-    assert grant["hosted_admission"]["auto_ready"] is False
+    assert grant["hosted_admission"]["auto_ready"] == "trusted-exact-code-admission-only"
     assert grant["hosted_admission"]["auto_merge"] is False
 
 

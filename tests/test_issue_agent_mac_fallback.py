@@ -22,16 +22,10 @@ LAUNCHER_PATH = ROOT / "scripts" / "issue_agent" / "codex_fallback_launcher.py"
 PROFILE = (ROOT / "scripts" / "issue_agent" / "codex-fallback.sb").read_text()
 CODEX_SHA = "c" * 64
 
-
-def load_launcher() -> Any:
-    spec = importlib.util.spec_from_file_location("codex_fallback_launcher", LAUNCHER_PATH)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-launcher = load_launcher()
+_spec = importlib.util.spec_from_file_location("codex_fallback_launcher", LAUNCHER_PATH)
+assert _spec is not None and _spec.loader is not None
+launcher: Any = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(launcher)
 
 
 # --- trusted provider probe ------------------------------------------------------------------------------------

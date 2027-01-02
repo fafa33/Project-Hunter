@@ -2560,7 +2560,6 @@ def test_read_only_discovery_executor_isolated_from_privileged_operations(monkey
     from hunter.intelligence.fusion.models import FusionTarget
     from hunter.plugins.contracts import PipelineContext
 
-    executor = ReadOnlyDiscoveryExecutor()
     routed: list[tuple[str, str]] = []
 
     def discovery(plan: AutomationPipelinePlan, context: PipelineContext) -> PipelineContext:
@@ -2571,8 +2570,13 @@ def test_read_only_discovery_executor_isolated_from_privileged_operations(monkey
         routed.append(("pipeline", plan.target.target_id))
         return context
 
-    monkeypatch.setattr(executor, "_discovery", discovery)
-    monkeypatch.setattr(executor, "_pipeline", pipeline)
+    created = []
+
+    def fallback_factory():
+        created.append(True)
+        return pipeline
+
+    executor = ReadOnlyDiscoveryExecutor(discovery_executor=discovery, fallback_factory=fallback_factory)
     context = PipelineContext()
 
     def plan_for(target_id: str) -> AutomationPipelinePlan:
@@ -2592,7 +2596,9 @@ def test_read_only_discovery_executor_isolated_from_privileged_operations(monkey
 
     for operation in sorted(READ_ONLY_DISCOVERY_OPERATIONS):
         executor(plan_for(operation), context)
+    assert created == []
     executor(plan_for("coingecko_market_sync"), context)
+    assert created == [True]
 
     assert routed == [
         ("discovery", "discovery_identity_resolve"),

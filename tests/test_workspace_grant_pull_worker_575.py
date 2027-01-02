@@ -2,6 +2,7 @@ import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 
+import hunter_workspace_grant_worker as worker
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -254,28 +255,10 @@ def _dispatch_request(**overrides):
     return WorkspaceGrantDispatchRequest(**base)
 
 
-def _load_worker():
-    import importlib.util
-    import sys
-    from pathlib import Path
-
-    root = Path(__file__).resolve().parents[1]
-    scripts = str(root / "scripts")
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
-    path = root / "scripts" / "hunter_workspace_grant_worker.py"
-    spec = importlib.util.spec_from_file_location("hunter_workspace_grant_worker_575_test", path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def test_k_auth_signed_dispatch_accepted_by_worker_decode():
     k_auth = Ed25519PrivateKey.generate()
     req = _dispatch_request()
     doc = sign_dispatch_request(req, signing_key=k_auth)
-    worker = _load_worker()
     decoded = worker._decode_dispatch_comments([{"body": dispatch_comment(doc)}], verification_key=k_auth.public_key())
     assert len(decoded) == 1
     assert decoded[0] == req
@@ -297,7 +280,6 @@ def test_forged_or_wrong_key_dispatch_rejected():
 def test_unsigned_direct_dispatch_rejected(monkeypatch, tmp_path):
     from types import SimpleNamespace
 
-    worker = _load_worker()
     signing = Ed25519PrivateKey.generate()
     signing_hex = signing.private_bytes(
         encoding=serialization.Encoding.Raw,
@@ -372,7 +354,6 @@ def _patch_ledger(monkeypatch, worker, ledger_view):
 
 
 def test_worker_rejects_forged_ledger_identity(monkeypatch):
-    worker = _load_worker()
     req = _dispatch_request(ledger_identity="ledger:forged")
     with pytest.raises(WorkspaceAuthorityMismatch, match="fabricated or non-canonical ledger identity"):
         worker._verify_canonical_ledger(request=req, configuration=object(), token="tok")
@@ -381,7 +362,6 @@ def test_worker_rejects_forged_ledger_identity(monkeypatch):
 def test_worker_rejects_missing_ledger_record(monkeypatch):
     from hunter.automation import issue_agent_state as state
 
-    worker = _load_worker()
     req = _dispatch_request()
     empty = state.LedgerView(1, req.issue, {}, [], None, None, 0)
     _patch_ledger(monkeypatch, worker, empty)
@@ -390,7 +370,6 @@ def test_worker_rejects_missing_ledger_record(monkeypatch):
 
 
 def test_worker_rejects_revoked_or_superseded_authorization(monkeypatch):
-    worker = _load_worker()
     req = _dispatch_request()
     ledger_view = _ledger_view_for(req, active="other-auth")
     _patch_ledger(monkeypatch, worker, ledger_view)
@@ -399,7 +378,6 @@ def test_worker_rejects_revoked_or_superseded_authorization(monkeypatch):
 
 
 def test_worker_rejects_wrong_ledger_bindings(monkeypatch):
-    worker = _load_worker()
     base = _dispatch_request()
     for field, value in [
         ("run_id", 999),
@@ -417,7 +395,6 @@ def test_worker_rejects_wrong_ledger_bindings(monkeypatch):
 
 
 def test_worker_accepts_valid_authorized_ledger_record(monkeypatch):
-    worker = _load_worker()
     req = _dispatch_request()
     ledger_view = _ledger_view_for(req)
     _patch_ledger(monkeypatch, worker, ledger_view)
@@ -428,7 +405,6 @@ def test_worker_rejects_reuse_of_grant_for_another_workspace(tmp_path, monkeypat
     from dataclasses import replace
     from types import SimpleNamespace
 
-    worker = _load_worker()
     request = _dispatch_request()
     owner = Ed25519PrivateKey.generate()
     now = datetime.now(UTC)
@@ -518,7 +494,6 @@ def _initial_proof(request, scope, key, now, **overrides):
 def test_worker_requires_initial_checkpoint_provenance(case):
     from dataclasses import replace
 
-    worker = _load_worker()
     request = _dispatch_request()
     scope = {"base_sha": request.base_sha, "branch_pattern": "issue-575-.*", "allowed_paths": ["safe.py"]}
     now = datetime.now(UTC)

@@ -43,6 +43,7 @@ import math
 import os
 import re
 import subprocess
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -624,16 +625,6 @@ EQUIVALENCE_IDENTITIES: tuple[str, ...] = (
     "provenance",
 )
 
-#: Paths whose content is lifecycle metadata, not validated application code or
-#: definitions. A metadata-only HEAD change alters these files but not the
-#: tested inputs, so the tested subtree digest excludes them. Excluding them is
-#: what lets a metadata-only candidate be proven equivalent to its source proof.
-REVIEW_METADATA_PATHS: frozenset[str] = frozenset(
-    {
-        ".hunter/pre-ready-hostile-review.json",
-    }
-)
-
 
 @dataclass(frozen=True)
 class ShadowIdentity:
@@ -1211,7 +1202,7 @@ def compute_tested_tree_digest(root: Path, head_sha: str) -> tuple[str | None, s
             if "\t" not in record:
                 return None, "tested tree digest unavailable (malformed ls-tree record)"
             meta, path = record.split("\t", 1)
-            if path in REVIEW_METADATA_PATHS:
+            if path == ".hunter/pre-ready-hostile-review.json":
                 continue
             entries.append((path.encode("utf-8"), meta.encode("utf-8")))
         if not entries:
@@ -1656,3 +1647,780 @@ def verify_for_candidate(
         job_id=job_id,
         proof_digest=digest,
     )
+
+
+def reusable_preventive_unit(
+    manifest: Mapping[str, Any],
+    prior: Mapping[str, Any] | None,
+    *,
+    base: str,
+    source_verified: bool,
+    now: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Resolve one authenticated local unit; never satisfy a Hosted proof consumer.
+
+    The caller must authenticate the signed checkpoint and independently rederive
+    source commit/tree/ancestry. Matching the new manifest is not proof by itself.
+    """
+    if not source_verified or prior is None or manifest.get("qualified") is not True:
+        return None
+    try:
+        stamp = datetime.fromisoformat(prior["source_created_at"])
+        moment = now or datetime.now(UTC)
+        age = (moment - stamp).total_seconds()
+        if (
+            prior.get("result") != "passed"
+            or prior.get("base") != base
+            or not receipts.is_object_sha(prior.get("source_head", ""))
+            or prior.get("manifest") != manifest
+            or prior.get("unit_digest") != receipts.preventive_unit_digest(manifest)
+            or not 0 <= age <= receipts.DEFAULT_MAX_AGE_SECONDS
+            or not isinstance(prior.get("cases"), list)
+            or not prior["cases"]
+            or not all(
+                isinstance(row, list) and len(row) == 2 and all(isinstance(v, str) and v for v in row)
+                for row in prior["cases"]
+            )
+        ):
+            return None
+        return dict(prior)
+    except (KeyError, ValueError, TypeError, OverflowError):
+        return None
+
+
+class LocalPreventiveRun:
+    """Existing local pre-push boundary's partial execution checkpoint.
+
+    The same signed bundle survives process/agent restart. Source HEAD/tree,
+    ancestry, base, freshness and unit manifest are checked independently.
+    No result from this class is full or Hosted proof.
+    """
+
+    def __init__(
+        self, root: Path, base: str, head: str, signer: receipts.PreventiveSigner, definition: str, environment: str
+    ):
+        self.root, self.base, self.head, self.signer = root, base, head, signer
+        self.definition, self.environment = definition, environment
+        self.content = receipts.preventive_content_identity(root)
+        self.workspace = hashlib.sha256(
+            (str(root.resolve()) + "\0" + receipts._run_preventive_git(root, "rev-parse", "--git-common-dir")).encode()
+        ).hexdigest()
+        prior, self.checkpoint_writer = receipts.open_preventive_checkpoint(root, signer)
+        if prior is None and (
+            receipts.preventive_checkpoint_path(root).exists() or receipts.preventive_checkpoint_path(root).is_symlink()
+        ):
+            raise receipts.ValidationEvidenceUnavailable("existing signed checkpoint failed authentication")
+        prior_valid = False
+        if prior is not None and prior.get("workspace") == self.workspace:
+            prior_base = prior.get("base")
+            # An independently authenticated previous checkpoint may span a
+            # canonical Base advance. Preserve original per-unit Base and
+            # plan identities; only an exact ancestor relation admits it.
+            try:
+                prior_valid = (
+                    isinstance(prior_base, str)
+                    and receipts.is_object_sha(prior_base)
+                    and receipts.is_object_sha(base)
+                    and (
+                        prior_base == base
+                        or receipts._run_preventive_git(root, "merge-base", prior_base, base) == prior_base
+                    )
+                )
+            except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+                prior_valid = False
+        self.units: dict[str, Any] = dict(prior["units"]) if prior_valid and prior is not None else {}
+        if not prior_valid:
+            self.checkpoint_writer.reset_inputs()
+        self._dirty_units: set[str] = set()
+        self._dirty_current: set[str] = set()
+        self._plan_ref_counts: dict[str, int] = {}
+        for row in self.units.values():
+            self._adjust_plan_reference(row, 1)
+        plans = prior.get("plans", {}) if prior_valid and prior is not None else {}
+        self.source_plans: dict[str, Any] = (
+            {
+                digest: plan
+                for digest, plan in plans.items()
+                if isinstance(digest, str)
+                and isinstance(plan, dict)
+                and receipts.preventive_unit_digest(plan) == digest
+            }
+            if isinstance(plans, dict)
+            else {}
+        )
+        # Current plan is already in the signed document. Index it once in
+        # memory instead of serializing an identical second full inventory.
+        current = prior.get("current", {}) if prior_valid and prior is not None else {}
+        if isinstance(current, dict):
+            current_plan = current.get("plan")
+            current_digest = current.get("plan_sha256")
+            if (
+                isinstance(current_plan, dict)
+                and isinstance(current_digest, str)
+                and receipts.preventive_unit_digest(current_plan) == current_digest
+            ):
+                self.source_plans[current_digest] = current_plan
+        self.checkpoint_writer.retain_plans(set(self.source_plans))
+        self.independent_observations: dict[str, Any] = (
+            dict(prior["independent_observations"])
+            if prior_valid and prior is not None and isinstance(prior.get("independent_observations"), dict)
+            else {}
+        )
+        self.verified_independent_observations = {
+            digest: row
+            for digest, envelope in self.independent_observations.items()
+            if isinstance(digest, str)
+            and (row := receipts.authenticated_preventive_observation(root, signer, digest, envelope)) is not None
+        }
+        self.environment_state: dict[str, str] = (
+            dict(prior["environment_state"])
+            if prior_valid and prior is not None and isinstance(prior.get("environment_state"), dict)
+            else {}
+        )
+        self.effective_env: dict[str, str] | None = None
+        self.environment_issue = ""
+        self.sources: dict[str, str | None] = {}
+        self.delta_resolver: Callable[[str], tuple[frozenset[str], bool]] | None = None
+        self.package_delta_resolver: Callable[[str, Mapping[str, Any]], bool] | None = None
+        self.delta_cache: dict[str, tuple[frozenset[str], bool]] = {}
+        self.current: dict[str, dict[str, Any]] = {}
+        self.package_sha256 = ""
+        self.checkpoint_seconds = 0.0
+        self.checkpoint_writes = 0
+        self.checkpoint_failures = 0
+        self.authentication_seconds = 0.0
+        self.reused_units = 0
+        self.reused_cases = 0
+
+    @classmethod
+    def open(cls, root: Path, base: str, head: str, env: Mapping[str, str]) -> LocalPreventiveRun | None:
+        began = time.monotonic()
+        try:
+            signer = receipts.preventive_signer(root, head)
+            if signer is None or receipts._run_preventive_git(root, "rev-parse", "HEAD") != head:
+                return None
+            run = cls(root, base, head, signer, receipts.definition_identity(root), "")
+            run.effective_env = dict(env)
+            try:
+                run.environment_state = receipts.preventive_environment_snapshot(env, root, run.environment_state)
+                run.environment = run.environment_state["identity"]
+            except (OSError, ValueError, receipts.ValidationEvidenceUnavailable) as exc:
+                run.environment_state = {}
+                run.environment_issue = (
+                    str(exc) if isinstance(exc, receipts.ValidationEvidenceUnavailable) else type(exc).__name__
+                )
+            run.authentication_seconds = time.monotonic() - began
+            return run
+        except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+            return None
+
+    def _source_valid(self, row: Mapping[str, Any]) -> bool:
+        source = row.get("source_head")
+        source_base = row.get("base")
+        if (
+            not isinstance(source, str)
+            or not receipts.is_object_sha(source)
+            or not isinstance(source_base, str)
+            or not receipts.is_object_sha(source_base)
+        ):
+            return False
+        # The signed unit's original Base is never relabelled. Admit only
+        # independently verified ancestry of both source and current Base.
+        # Cache each exact pair, separately from the verified source tree.
+        bases = self.__dict__.setdefault("_verified_source_bases", {})
+        pair = (source_base, source)
+        if pair not in bases:
+            try:
+                if source_base != self.base and "_current_base_verified" not in self.__dict__:
+                    self._current_base_verified = (
+                        receipts._run_preventive_git(self.root, "merge-base", self.base, self.head) == self.base
+                    )
+                bases[pair] = (
+                    source_base == self.base
+                    or (
+                        self._current_base_verified
+                        and receipts._run_preventive_git(self.root, "merge-base", source_base, self.base) == source_base
+                    )
+                ) and receipts._run_preventive_git(self.root, "merge-base", source_base, source) == source_base
+            except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+                bases[pair] = False
+        if not bases[pair]:
+            return False
+        if source not in self.sources:
+            try:
+                # The record signer is not an admission authority. Reverify the
+                # actual signed source Git object under the local signers policy.
+                receipts._run_preventive_git(
+                    self.root,
+                    "-c",
+                    "gpg.format=ssh",
+                    "-c",
+                    "gpg.ssh.program=/usr/bin/ssh-keygen",
+                    "-c",
+                    f"gpg.ssh.allowedSignersFile={self.signer.signers}",
+                    "verify-commit",
+                    source,
+                )
+                self.sources[source] = (
+                    receipts.tree_identity(receipts._run_preventive_git(self.root, "rev-parse", f"{source}^{{tree}}"))
+                    if receipts._run_preventive_git(self.root, "merge-base", source, self.head) == source
+                    else None
+                )
+            except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+                self.sources[source] = None
+        try:
+            return self.sources[source] is not None and row.get("source_tree") == self.sources[source]
+        except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+            return False
+
+    def freeze_plan(
+        self,
+        manifests: Mapping[str, Mapping[str, Any]],
+        inputs: Mapping[str, Sequence[tuple[str, str]]],
+        contracts: Mapping[str, Sequence[Mapping[str, Any]]],
+    ) -> bool:
+        """Freeze DPM's complete pre-body functional contract inventory, in the same receipt."""
+        if self.current or getattr(self, "package_plan", None) is not None:
+            return False
+        self.plan_refused = True
+        if not manifests or set(manifests) != set(inputs) or set(manifests) != set(contracts):
+            return False
+        table = sorted({entry for members in inputs.values() for entry in members})
+        raw_inputs = [(path, value) for path, value in table if not value.startswith("functional-python ")]
+        if len({path for path, _ in raw_inputs}) != len(raw_inputs):
+            return False
+        for key, members in inputs.items():
+            projected = [(path, value) for path, value in members if value.startswith("functional-python ")]
+            manifest = manifests[key]
+            projections = manifest.get("source_projections")
+            if projections is not None:
+                if (
+                    not isinstance(projections, dict)
+                    or any(
+                        not isinstance(name, str)
+                        or not isinstance(descriptor, dict)
+                        or not isinstance(descriptor.get("sha256"), str)
+                        or len(descriptor["sha256"]) != 64
+                        or any(ch not in "0123456789abcdef" for ch in descriptor["sha256"])
+                        or (
+                            descriptor.get("kind") == "selected-test"
+                            and (set(descriptor) != {"kind", "sha256"} or name != manifest.get("test_file", key))
+                        )
+                        or (
+                            descriptor.get("kind") in {"module-surface", "facade-surface"}
+                            and (
+                                set(descriptor) - {"kind", "sha256", "symbols", "literal_commands"}
+                                or not {"kind", "sha256", "symbols"} <= set(descriptor)
+                                or (
+                                    "literal_commands" in descriptor
+                                    and (
+                                        descriptor["kind"] != "module-surface"
+                                        or not isinstance(descriptor["literal_commands"], dict)
+                                        or len(descriptor["literal_commands"]) != 1
+                                        or not set(descriptor["literal_commands"]) <= set(descriptor.get("symbols", ()))
+                                        or any(
+                                            not isinstance(commands, (list, tuple))
+                                            or not commands
+                                            or not all(
+                                                isinstance(command, str)
+                                                and re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*", command)
+                                                for command in commands
+                                            )
+                                            or list(commands) != sorted(set(commands))
+                                            for commands in descriptor["literal_commands"].values()
+                                        )
+                                    )
+                                )
+                                or not isinstance(descriptor.get("symbols"), list)
+                                or not all(isinstance(s, str) and s for s in descriptor["symbols"])
+                                or descriptor["symbols"] != sorted(set(descriptor["symbols"]))
+                            )
+                        )
+                        or descriptor.get("kind") not in {"selected-test", "module-surface", "facade-surface"}
+                        for name, descriptor in projections.items()
+                    )
+                    or sorted(projected)
+                    != sorted(
+                        (name, f"functional-python {descriptor['sha256']}") for name, descriptor in projections.items()
+                    )
+                ):
+                    return False
+            elif projected and (
+                len(projected) != 1
+                or projected[0] != (manifest.get("test_file"), f"functional-python {manifest.get('source_projection')}")
+            ):
+                return False
+            if len({name for name, _ in members}) != len(members):
+                return False
+        table_index = {entry: i for i, entry in enumerate(table)}
+        packages = {}
+        for path, manifest in sorted(manifests.items()):
+            known = list(inputs[path])
+            obligations = list(contracts[path])
+            if (
+                len(set(known)) != len(known)
+                or manifest.get("dependency_manifest")
+                != {"count": len(known), "sha256": receipts.preventive_unit_digest({"inputs": known})}
+                or manifest.get("contracts") != receipts.preventive_unit_digest({"applicable": obligations})
+                or not isinstance(manifest.get("argv"), list)
+                or not isinstance(manifest.get("collection"), list)
+                or not manifest["collection"]
+            ):
+                return False
+            # Preserve the signed full provenance digest above. The only
+            # fields outside the local operational responsibility below are
+            # the validated registry selection paths and finding references.
+            # An unknown field must never silently become metadata.
+            if any(
+                set(item) - {"id", "families", "selectors", "consumer_selectors", "changed_paths", "finding_ids"}
+                for item in obligations
+            ):
+                return False
+            responsibility = [
+                {
+                    "id": item["id"],
+                    "families": list(item.get("families", ())),
+                    "selectors": list(item.get("selectors", ())),
+                    "consumer_selectors": list(item.get("consumer_selectors", ())),
+                }
+                for item in obligations
+            ]
+            identity = {
+                "test_file": manifest.get("test_file", path),
+                "functional_contracts": responsibility,
+                "argv": manifest["argv"],
+                "tests": manifest["collection"],
+            }
+            packages[path] = {
+                **identity,
+                "package_id": receipts.preventive_unit_digest(identity),
+                "manifest_sha256": receipts.preventive_unit_digest(manifest),
+                "input_indices": [table_index[entry] for entry in known],
+                "qualified_for_reuse": manifest.get("qualified") is True,
+            }
+        # Known failing package first, then the native inventory size proxy.
+        order: list[str] = sorted(
+            packages,
+            key=lambda path: (
+                self.units.get(path, {}).get("result") != "failed",
+                len(packages[path]["tests"]),
+                path,
+            ),
+        )
+        self.package_plan = {
+            "schema": "hunter.preventive-package-plan.v1",
+            "base": self.base,
+            "head": self.head,
+            "tree": self.content,
+            "definition": self.definition,
+            "environment": self.environment,
+            "input_table": table,
+            "acceptance": {
+                "pytest_returncode": 0,
+                "exact_native_collection": True,
+                "complete_selected_contract_evidence": True,
+                "all_cases_passed_without_skip": True,
+            },
+            "packages": packages,
+            "order": order,
+        }
+        self.package_plan_sha256 = receipts.preventive_unit_digest(self.package_plan)
+        self.plan_refused = False
+        if not self.seal("planned"):
+            self.plan_refused = True
+            return False
+        return True
+
+    def _planned_manifest(self, path: str, manifest: Mapping[str, Any]) -> bool:
+        if getattr(self, "plan_refused", False):
+            return False
+        plan = getattr(self, "package_plan", None)
+        if plan is None:
+            # Legacy evidence readers and lower-level tests may inspect prior
+            # units, but native signed DPM requires freeze_plan before bodies.
+            return True
+        package = plan["packages"].get(path)
+        return bool(package and package["manifest_sha256"] == receipts.preventive_unit_digest(manifest))
+
+    def _source_plan_valid(self, path: str, row: Mapping[str, Any]) -> bool:
+        digest = row.get("source_plan_sha256")
+        if digest is None:
+            # Authentic historical units predate the aggregate pre-plan.
+            # They remain eligible only through ordinary source/manifest and
+            # strict execution-definition migration verification.
+            return row.get("base") == self.base and "source_package_id" not in row
+        if not isinstance(digest, str):
+            return False
+        plan = self.source_plans.get(digest)
+        if not isinstance(plan, dict) or not isinstance(plan.get("packages"), dict):
+            return False
+        package = plan["packages"].get(path)
+        return bool(
+            isinstance(package, dict)
+            and plan.get("head") == row.get("source_head")
+            and plan.get("tree") == row.get("source_tree")
+            and plan.get("base") == row.get("base")
+            and package.get("manifest_sha256") == row.get("unit_digest")
+            and package.get("package_id") == row.get("source_package_id")
+        )
+
+    def definition_compatible_source(self, source: str) -> bool:
+        # Source is already independently verified by reuse() before this
+        # capability is used. Cache one exact-source adjudication per run.
+        cache: dict[str, bool] = getattr(self, "_definition_compatibility", {})
+        self._definition_compatibility = cache
+        if source not in cache:
+            definitions = {
+                row["manifest"].get("definition")
+                for row in self.units.values()
+                if isinstance(row, dict)
+                and row.get("source_head") == source
+                and isinstance(row.get("manifest"), dict)
+                and isinstance(row["manifest"].get("definition"), str)
+            }
+            cache[source] = len(definitions) == 1 and receipts.local_preventive_definition_compatible(
+                self.root, source, self.head, next(iter(definitions))
+            )
+        return cache[source]
+
+    def _plan_inputs(self, plan: Mapping[str, Any], path: str, manifest: Mapping[str, Any]) -> dict[str, str] | None:
+        """Recover exact dependency inputs from the authenticated frozen plan."""
+        try:
+            package = plan["packages"][path]
+            table = plan["input_table"]
+            entries = []
+            for index in package["input_indices"]:
+                if type(index) is not int or not 0 <= index < len(table):
+                    return None
+                name, value = table[index]
+                if not isinstance(name, str) or not isinstance(value, str):
+                    return None
+                entries.append((name, value))
+            if len(dict(entries)) != len(entries) or manifest.get("dependency_manifest") != {
+                "count": len(entries),
+                "sha256": receipts.preventive_unit_digest({"inputs": entries}),
+            }:
+                return None
+            return dict(entries)
+        except (KeyError, ValueError, TypeError, IndexError):
+            return None
+
+    def reuse(self, path: str, manifest: Mapping[str, Any]) -> dict[str, Any] | None:
+        row = self.units.get(path)
+        if not self._planned_manifest(path, manifest) or not isinstance(row, dict):
+            return None
+        began = time.monotonic()
+        try:
+            source_verified = self._source_valid(row) and self._source_plan_valid(path, row)
+            old_manifest = row.get("manifest")
+            admitted_manifest = manifest
+            if (
+                source_verified
+                and isinstance(old_manifest, dict)
+                and isinstance(old_manifest.get("definition"), str)
+                and manifest.get("definition") == self.definition
+                and old_manifest["definition"] != self.definition
+                and self.definition_compatible_source(row["source_head"])
+            ):
+                # Keep the original signed definition and unit digest intact.
+                # All other current manifest fields must still match exactly.
+                admitted_manifest = {**manifest, "definition": old_manifest["definition"]}
+            source_base = row.get("base")
+            if not isinstance(source_base, str):
+                return None
+            prior = reusable_preventive_unit(admitted_manifest, row, base=source_base, source_verified=source_verified)
+            source = row.get("source_head")
+            if not isinstance(source, str):
+                return None
+            # A newly proved effective surface may differ from the old full
+            # inventory. Never rewrite its original receipt/digest. For exact
+            # native invocation and contract equality, independently compare
+            # both authenticated pre-body input tables and source bytes.
+            proof_manifest: Mapping[str, Any] = manifest
+            migrated = False
+            source_plan_digest = row.get("source_plan_sha256")
+            old_plan = self.source_plans.get(source_plan_digest) if isinstance(source_plan_digest, str) else None
+            current_plan = getattr(self, "package_plan", None)
+            if (
+                source_verified
+                and isinstance(old_manifest, dict)
+                and isinstance(old_plan, dict)
+                and isinstance(current_plan, dict)
+                and source != self.head
+            ):
+                excluded = {"dependency_manifest", "source_projection", "source_projections", "test_file"}
+                if admitted_manifest.get("contracts") != old_manifest.get("contracts"):
+                    # Full selection/provenance remains signed in both
+                    # manifests. Reconstruct it from their exact Git registry
+                    # generations, then compare the independently signed
+                    # package responsibility rather than global trigger paths
+                    # or finding references. No input or execution proof is
+                    # waived by this narrower contract comparison.
+                    from hunter_workflow_state import _registry_obligations_with_derived
+
+                    registry_cache: dict[str, dict[str, Any]] = self.__dict__.setdefault(
+                        "_package_contract_registry_cache", {}
+                    )
+
+                    def registry_at(commit: str) -> dict[str, Any]:
+                        if not receipts.is_object_sha(commit):
+                            raise ValueError("unverified registry revision")
+                        if commit not in registry_cache:
+                            document = json.loads(
+                                receipts._run_preventive_git(self.root, "show", f"{commit}:docs/DEFECT_REGISTRY.json")
+                            )
+                            entries, error = _registry_obligations_with_derived(document)
+                            if error:
+                                raise ValueError(error)
+                            registry_cache[commit] = {item["id"]: item for item in entries}
+                        return registry_cache[commit]
+
+                    def authenticated_responsibility(
+                        plan: Mapping[str, Any], package_manifest: Mapping[str, Any]
+                    ) -> dict[str, Any] | None:
+                        try:
+                            package = plan["packages"][path]
+                            identity = {
+                                name: package[name] for name in ("test_file", "functional_contracts", "argv", "tests")
+                            }
+                            if (
+                                receipts.preventive_unit_digest(identity) != package["package_id"]
+                                or package["manifest_sha256"] != receipts.preventive_unit_digest(package_manifest)
+                                or identity["test_file"] != package_manifest.get("test_file", path)
+                                or identity["argv"] != package_manifest["argv"]
+                                or identity["tests"] != package_manifest["collection"]
+                                or not isinstance(identity["functional_contracts"], list)
+                            ):
+                                return None
+                            at_head, at_base = registry_at(plan["head"]), registry_at(plan["base"])
+                            reconstructed = []
+                            for responsibility in identity["functional_contracts"]:
+                                if not isinstance(responsibility, dict) or set(responsibility) != {
+                                    "id",
+                                    "families",
+                                    "selectors",
+                                    "consumer_selectors",
+                                }:
+                                    return None
+                                entry = at_head.get(responsibility["id"]) or at_base.get(responsibility["id"])
+                                if (
+                                    not isinstance(entry, dict)
+                                    or set(entry)
+                                    != {
+                                        "id",
+                                        "families",
+                                        "selectors",
+                                        "consumer_selectors",
+                                        "changed_paths",
+                                        "finding_ids",
+                                    }
+                                    or list(entry["families"]) != responsibility["families"]
+                                ):
+                                    return None
+                                reconstructed.append({**entry, **responsibility})
+                            if receipts.preventive_unit_digest({"applicable": reconstructed}) != package_manifest.get(
+                                "contracts"
+                            ):
+                                return None
+                            return identity
+                        except (
+                            KeyError,
+                            TypeError,
+                            ValueError,
+                            OSError,
+                            UnicodeError,
+                            subprocess.SubprocessError,
+                            receipts.ValidationEvidenceUnavailable,
+                        ):
+                            return None
+
+                    old_responsibility = authenticated_responsibility(old_plan, old_manifest)
+                    new_responsibility = authenticated_responsibility(current_plan, manifest)
+                    if old_responsibility is not None and old_responsibility == new_responsibility:
+                        excluded.add("contracts")
+                same_contract = {k: v for k, v in admitted_manifest.items() if k not in excluded} == {
+                    k: v for k, v in old_manifest.items() if k not in excluded
+                }
+                same_file = manifest.get("test_file", path) == old_manifest.get("test_file", path)
+                if same_contract and same_file:
+                    old_inputs = self._plan_inputs(old_plan, path, old_manifest)
+                    new_inputs = self._plan_inputs(current_plan, path, manifest)
+                    if old_inputs is not None and new_inputs is not None:
+                        proof_manifest = {
+                            **manifest,
+                            "_prior_inputs": old_inputs,
+                            "_current_inputs": new_inputs,
+                            "_prior_manifest": old_manifest,
+                            "_projection_cache": self.__dict__.setdefault("_package_projection_cache", {}),
+                        }
+                        if prior is None:
+                            prior = reusable_preventive_unit(
+                                old_manifest, row, base=source_base, source_verified=source_verified
+                            )
+                            migrated = prior is not None
+            if prior is None:
+                return None
+            if source != self.head:
+                if self.delta_resolver is None:
+                    return None
+                if source not in self.delta_cache:
+                    self.delta_cache[source] = self.delta_resolver(source)
+                affected, unknown = self.delta_cache[source]
+                if unknown:
+                    return None
+                if migrated or path in affected or manifest.get("test_file", path) in affected:
+                    if self.package_delta_resolver is None or not self.package_delta_resolver(source, proof_manifest):
+                        return None
+            return prior
+        finally:
+            self.authentication_seconds += time.monotonic() - began
+
+    def _adjust_plan_reference(self, row: Any, delta: int) -> None:
+        if isinstance(row, dict) and isinstance(digest := row.get("source_plan_sha256"), str):
+            count = self._plan_ref_counts.get(digest, 0) + delta
+            if count > 0:
+                self._plan_ref_counts[digest] = count
+            else:
+                self._plan_ref_counts.pop(digest, None)
+
+    def remember(
+        self,
+        path: str,
+        manifest: dict[str, Any],
+        cases: list[list[str]],
+        *,
+        passed: bool,
+    ) -> bool:
+        # Capture even successful but non-qualified units for history; they are
+        # never eligible for reuse. Every completed batch is atomically durable.
+        if not self._planned_manifest(path, manifest):
+            return False
+        previous = self.units.get(path)
+        previous_current = self.current.get(path)
+        adjusted = False
+        try:
+            previous = self.units.get(path, {})
+            self.units[path] = {
+                "source_head": self.head,
+                "source_tree": self.content,
+                "base": self.base,
+                "source_created_at": datetime.now(UTC).isoformat(),
+                "manifest": manifest,
+                "unit_digest": receipts.preventive_unit_digest(manifest),
+                "cases": cases,
+                "result": "passed" if passed else "failed",
+            }
+            plan = getattr(self, "package_plan", None)
+            if plan is not None:
+                self.units[path]["source_plan_sha256"] = self.package_plan_sha256
+                self.units[path]["source_package_id"] = plan["packages"][path]["package_id"]
+            self.current[path] = {
+                "outcome": "executed" if passed else "failed",
+                "source_head": self.head,
+                "unit_digest": self.units[path]["unit_digest"],
+            }
+            self._adjust_plan_reference(previous, -1)
+            self._adjust_plan_reference(self.units[path], 1)
+            adjusted = True
+            self._dirty_units.add(path)
+            self._dirty_current.add(path)
+            if self.seal("partial"):
+                return True
+        except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+            self.checkpoint_failures += 1
+        # A refused write cannot later turn into a newly signed successful
+        # unit merely because a different checkpoint write succeeds.
+        if adjusted:
+            self._adjust_plan_reference(self.units.get(path), -1)
+            self._adjust_plan_reference(previous, 1)
+        if previous:
+            self.units[path] = previous
+        else:
+            self.units.pop(path, None)
+        if previous_current:
+            self.current[path] = previous_current
+        else:
+            self.current.pop(path, None)
+        return False
+
+    def remember_reuse(self, path: str, prior: Mapping[str, Any]) -> None:
+        self.current[path] = {
+            "outcome": "reused",
+            "source_head": prior["source_head"],
+            "unit_digest": prior["unit_digest"],
+        }
+        self._dirty_current.add(path)
+
+    def seal(self, state: str) -> bool:
+        began = time.monotonic()
+        try:
+            plan = getattr(self, "package_plan", None)
+            if getattr(self, "plan_refused", False) or (
+                plan is not None
+                and state == "passed"
+                and (
+                    set(self.current) != set(plan["packages"])
+                    or any(row["outcome"] not in {"executed", "reused"} for row in self.current.values())
+                )
+            ):
+                self.checkpoint_failures += 1
+                return False
+            if (
+                receipts._run_preventive_git(self.root, "rev-parse", "HEAD") != self.head
+                or receipts.preventive_content_identity(self.root) != self.content
+            ):
+                self.checkpoint_failures += 1
+                return False
+            if state in {"passed", "blocked"} and self.effective_env is not None and self.environment_state:
+                # The same final seal checks even a wholly fresh native run.
+                # Only this positive terminal witness permits a later metadata
+                # change to reuse an independently rehashed semantic context.
+                stamp, _, _, semantic = receipts._preventive_environment_inventory(self.effective_env, self.root)
+                if stamp != self.environment_state.get("stat") or semantic != self.environment_state.get("semantic"):
+                    self.checkpoint_failures += 1
+                    return False
+                # The signed writer interns immutable snapshot objects.
+                self.environment_state = {**self.environment_state, "terminal_stable": "yes"}
+            document: dict[str, Any] = {
+                "schema": receipts.PREVENTIVE_CHECKPOINT_SCHEMA,
+                "trusted_proof": False,
+                "base": self.base,
+                "workspace": self.workspace,
+                "units": self.units,
+                "environment_state": self.environment_state,
+                "current": {"head": self.head, "tree": self.content, "state": state, "units": self.current},
+            }
+            if self.independent_observations:
+                document["independent_observations"] = self.independent_observations
+            if plan is not None:
+                document["current"]["plan"] = plan
+                document["current"]["plan_sha256"] = self.package_plan_sha256
+                self.source_plans[self.package_plan_sha256] = plan
+            if self.source_plans:
+                active = set(self._plan_ref_counts)
+                if plan is not None:
+                    active.discard(self.package_plan_sha256)
+                # Retain exactly the source plans needed by held evidence.
+                # The current plan is already authenticated in current.plan.
+                document["plans"] = {key: value for key, value in self.source_plans.items() if key in active}
+            if not receipts.store_preventive_checkpoint(
+                self.root,
+                document,
+                self.signer,
+                self.checkpoint_writer,
+                self._dirty_units,
+                self._dirty_current,
+                state in {"planned", "passed", "blocked"},
+            ):
+                self.checkpoint_failures += 1
+                return False
+            self._dirty_units.clear()
+            self._dirty_current.clear()
+            self.package_sha256 = self.checkpoint_writer.last_digest
+            self.checkpoint_writes += 1
+            return True
+        except (OSError, ValueError, receipts.ValidationEvidenceUnavailable, subprocess.SubprocessError):
+            self.checkpoint_failures += 1
+            return False
+        finally:
+            self.checkpoint_seconds += time.monotonic() - began

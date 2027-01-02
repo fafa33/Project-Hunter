@@ -181,15 +181,20 @@ SPM/DPM checks still run before materialization or model launch.
 **Legacy Kilo-to-Codex fallback contract.** The rules below continue to govern existing fallback authorizations;
 they do not require a synthetic Kilo failure for the direct primary.
 
-D8 becomes: *the model is never re-dispatched, except for **at most one** launched Codex fallback execution per
-authorization. That execution happens only after the control domain has written a signed `FALLBACK_AUTHORIZED`
-ledger record (F4), and only in an owner-approved resume run that claimed its nonce (`run_attempt == 1`).*
+D8 as amended by #532 04.2: *one admitted fallback execution lineage per authorization, with at
+most one model launch per nonce-bound stage run (`run_attempt == 1`).* A legacy direct authorization
+allows one launch only; a signed adaptive plan permits distinct stages. Initial owner approval and
+per-run attestation/device sign-in remain mandatory. No successful stage is re-dispatched. The existing
+bind role signs a stage checkpoint before the next exact stage may receive a fresh nonce, using the
+same handoff, execution identity, TaskScope and Base. Provider capacity evidence is optional; when
+present it is verified unchanged. Packaging size alone is never runtime evidence.
 
 **Admission is automatic; execution waits for the owner.** `bind` writes `FALLBACK_AUTHORIZED`, and the label run
 then ends. No fallback job runs and no runner is held. The request stays pending with **no deadline**:
 
-- `reconcile` and `bind` treat it as a permanent no-op;
-- only the owner's explicit decision moves it.
+- before the first approved run, `reconcile` and `bind` treat it as a no-op;
+- only the owner's initial explicit decision releases the signed execution; a subsequent valid
+  stage checkpoint authorizes only the next uncompleted unit of that same plan.
 
 **The owner's decision.** It is a label on the open Issue, `hunter-codex-fallback-approve` or
 `hunter-codex-fallback-reject`, by the repository owner. The `fallback-decision` control job re-verifies the event
@@ -207,12 +212,21 @@ payload (action, label, sender, open Issue).
   a run where the owner's device sign-in did not complete, the code expired, attestation was refused, or the job
   never started. The resume is abandoned and the request returns to pending, so the next approval issues a fresh
   device code. This stage has no attempt cap: every attempt is an explicit owner approval.
-- **Final.** Once Codex has been launched, the outcome is final: a bound result, or a terminal failure.
+- **Stage completion is not mission completion.** A conforming non-final stage is sealed to the existing
+  fallback recipient in a separate checkpoint payload kind, uploaded before cleanup and CAS-bound by
+  the existing state signer to that stage/run/nonce/plan. Its receipt binds delivered mandatory knowledge,
+  Base/Scope and input/output tree and exact changed files. Only a complete stage inventory allows
+  RESULT_BOUND. A recoverable interruption preserves the last signed prefix; security/provenance
+  failures remain terminal or fail-closed. A stage without a validated checkpoint cannot be counted
+  as successful.
 
 **Rules that still hold.**
 
-- **No chaining.** The fallback never falls back again.
-- **Resumes.** No automatic resume dispatches a model. The only model resume is the owner-approved fallback run.
+- **No provider chaining.** The admitted execution never falls back again.
+- **Resumes.** The existing nonce protocol continues distinct signed stages after authenticated checkpoints.
+  Reattempting an uncompleted stage after an interruption uses the existing owner decision and a fresh
+  nonce, never silently repeats a completed stage or relaxes F6. Every actual Codex run still requires
+  a fresh owner-approved device sign-in, and no new provider, credentials or authority is required.
 - **Fixed selection.** Legacy fallback authorizations retain Kilo as primary. Revision 6 permits direct Codex
   primary through the same executor role. Trusted code at `control_sha` fixes selection; Issue text, prompts,
   candidate repository content and workflow inputs cannot select or reorder providers.
@@ -413,11 +427,11 @@ launcher disables it, and the outer profile is the sole boundary. Codex is never
    `codex login --device-auth`.
 2. **Code delivery.** The verification URL and the one-time user code go **only** to an owner-only local channel on
    the Mac. They never go to the Actions log, which is public. P0 selects the channel.
-3. **Sign-in.** The owner, who has just approved this run (F1), signs in with the code in their own browser. Only
+3. **Sign-in.** The owner, who approved the execution lineage (F1), signs in with the per-run code in their own browser. Only
    the device code's own validity bounds this sign-in, with a hard host cap of 15 minutes so that a run never holds
    the host indefinitely. This is not an approval deadline. Expiry launches no model, the run reports
    `FALLBACK_SESSION_NOT_STARTED`, and the request returns to pending. The owner's next approval issues a new code.
-4. **Run.** `codex exec` runs once.
+4. **Run.** `codex exec` runs once for the exact admitted stage; other stages never reuse this credential or execution nonce.
 5. **Teardown.** Then, in all cases, `codex logout` (P0 verifies that it revokes the session) and deletion of
    `CODEX_HOME`.
 6. **Secret scan.** The trusted step reads the session's token values before teardown and adds them to the
@@ -529,7 +543,8 @@ staged failure can never be mistaken for, or relabelled as, a real one.
 
 **Unchanged.**
 
-- F1: one fallback per authorization, an owner approval label per run, and no chaining.
+- F1: one fallback lineage per authorization, initial owner approval, exact single nonce per stage run,
+  per-run device approval, no provider chaining, and signed checkpoint continuation only.
 - F3: the handoff, `X_FB` and the download checks.
 - F5 and F6: Mac isolation, the Codex gateway profile (the fallback never uses the canary profile) and the
   owner-attended device sign-in.

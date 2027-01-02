@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import os
 import pathlib
 import re
-import subprocess
 import sys
 from dataclasses import replace
 
@@ -833,114 +831,12 @@ def test_the_guard_still_describes_a_repository_that_grants_the_permission_somew
     assert privileged, "no workflow declares actions:write; this guard no longer describes the repository"
 
 
-def test_trusted_orchestration_runs_only_from_workflows_without_pull_request_triggers():
-    dispatching = [
-        (path.name, _triggers(document))
-        for path, document in _workflow_documents()
-        if isinstance(document, dict)
-        and re.search(r"python scripts/hunter_review_orchestrator\.py (?:ensure|collector-complete)", path.read_text())
-    ]
-    assert dispatching, "no workflow runs the trusted review orchestrator"
-    for name, triggers in dispatching:
-        assert "pull_request" not in triggers, name
-    assert "hunter-governance-reconcile.yml" in {name for name, _ in dispatching}
-
-
-def test_reconcile_workflow_ensures_the_review_cycle_with_dispatch_permission():
-    path = pathlib.Path(REPOSITORY_ROOT, ".github/workflows/hunter-governance-reconcile.yml")
-    text = path.read_text(encoding="utf-8")
-    document = yaml.safe_load(text)
-    assert any(str(block.get("actions", "")).strip() == "write" for block in _permission_blocks(document))
-    assert "hunter_review_orchestrator.py ensure" in text
-
-
-def test_governance_review_workflow_keeps_only_read_access_to_actions():
-    """It still reads collector run evidence; it may no longer drive workflows."""
-
-    path = pathlib.Path(REPOSITORY_ROOT, ".github/workflows/hunter-governance-review.yml")
-    document = yaml.safe_load(path.read_text(encoding="utf-8"))
-    assert "pull_request_target" in _triggers(document)
-    blocks = _permission_blocks(document)
-    assert blocks and all(str(block.get("actions", "read")).strip() == "read" for block in blocks)
-    assert "python scripts/hunter_review_orchestrator.py" not in path.read_text(encoding="utf-8")
-
-
 def _pull_request_target_types(workflow_name):
     document = yaml.safe_load(
         pathlib.Path(REPOSITORY_ROOT, ".github/workflows", workflow_name).read_text(encoding="utf-8")
     )
     triggers = document.get("on", document.get(True))
     return triggers, triggers.get("pull_request_target") or {}
-
-
-def test_reconcile_wakes_when_a_pr_becomes_ready_for_review():
-    """Issue #534: Draft -> Ready must promptly reach trusted reconciliation.
-
-    ``Hunter / Merge Readiness`` reacts to ``ready_for_review`` immediately
-    (see ``hunter-merge-readiness.yml``); this workflow -- the only one that
-    runs the privileged orchestrator -- must react to the same transition so
-    a Ready PR is never left waiting on the next unrelated event or the
-    30-minute schedule for its first orchestration cycle to exist.
-    ``pull_request_target`` (not ``pull_request``) is required here: it is
-    resolved from the base branch's copy of this file, so it is not
-    candidate-controlled -- already proven generically by
-    ``test_candidate_controlled_triggers_are_read_from_every_declaration_shape``
-    above for exactly this trigger shape.
-    """
-    path = pathlib.Path(REPOSITORY_ROOT, ".github/workflows/hunter-governance-reconcile.yml")
-    document = yaml.safe_load(path.read_text(encoding="utf-8"))
-
-    triggers = document.get("on", document.get(True))
-    pull_request_target = triggers.get("pull_request_target")
-    assert pull_request_target is not None, "reconcile has no pull_request_target trigger"
-    assert pull_request_target.get("branches") == ["main"]
-    assert "ready_for_review" in pull_request_target.get("types", [])
-    # Drafting a PR is a withdrawal of review, not a request for it, and the
-    # transition back to Ready is what carries the request; this trigger must
-    # never also wake on the transition that removes it.
-    assert "converted_to_draft" not in pull_request_target.get("types", [])
-
-    text = path.read_text(encoding="utf-8")
-    assert '"${event_name}" == "pull_request_target"' in text
-    checkout = document["jobs"]["reconcile"]["steps"][0]
-    assert checkout["with"]["ref"] == "main"
-
-
-def test_reconcile_wakes_when_a_pr_head_is_pushed():
-    """Issue #534 recurrence, PR #535 exact HEAD 51108333821ab42d1ab7aa0b812a72d890f73795.
-
-    ``synchronize`` is the lifecycle event that *changes a PR's exact HEAD*,
-    and Merge Readiness reacts to it immediately. Without the same trigger
-    here, a pushed head has no trusted event-driven path to the orchestrator
-    that must produce its exact-head cycle, and readiness correctly reports
-    MALFORMED_REVIEW: WAITING_FOR_REVIEWER against a prerequisite nobody was
-    asked to create. The `workflow_run` reconciliations that eventually ran
-    (36393517015, 36393716517) are recovery: they depend on an unrelated
-    workflow completing first, so they cannot be the primary mechanism.
-    """
-    _triggers_block, pull_request_target = _pull_request_target_types("hunter-governance-reconcile.yml")
-    assert pull_request_target.get("branches") == ["main"]
-    assert "synchronize" in pull_request_target.get("types", [])
-
-
-def test_reconcile_wakes_on_every_lifecycle_event_that_needs_or_moves_the_exact_head():
-    """DFF-045, generalised: the prerequisite must keep pace with the gate.
-
-    Whenever Merge Readiness reacts immediately to a transition that makes
-    review required or moves the exact HEAD it is judged against, the trusted
-    workflow that owns the orchestration prerequisite must react to the same
-    transition directly. This asserts the two triggers cannot drift apart
-    again for a third event variant.
-    """
-    _readiness_triggers, readiness = _pull_request_target_types("hunter-merge-readiness.yml")
-    _reconcile_triggers, reconcile = _pull_request_target_types("hunter-governance-reconcile.yml")
-
-    for event_type in ("ready_for_review", "synchronize"):
-        assert event_type in readiness.get("types", []), f"Merge Readiness no longer reacts to {event_type}"
-        assert event_type in reconcile.get(
-            "types", []
-        ), f"{event_type} wakes Merge Readiness but not the trusted orchestration prerequisite"
-    assert reconcile.get("branches") == readiness.get("branches") == ["main"]
 
 
 def test_a_pushed_head_reaches_orchestration_as_the_exact_current_head(monkeypatch, tmp_path):
@@ -976,25 +872,40 @@ def test_a_pushed_head_reaches_orchestration_as_the_exact_current_head(monkeypat
 
     assert targets == [(535, pushed)]
 
-    # Exercise the real readiness handoff: the orchestrator rebinds the live
-    # head without spending optional CodeQL recovery on a resolver completion.
-    import json
+    # The retired shell no longer wakes orchestration. The existing native
+    # Readiness path authenticates the resolver's actual artifact and scopes
+    # the wake to exactly its PR, without a sweep or an extra CodeQL dispatch.
+    import hunter_merge_readiness_v2 as native
+    import test_issue_agent_resolution_reconcile as rr
 
-    import test_issue_575_workflow_temp_input_contract as shell_contract
+    payload, digest = rr._archive(rr._evidence(pr_numbers=[535]))
+    event = rr._event()
+    artifacts = rr._artifacts(digest=digest)
+    jobs = rr._jobs()
+    reads = []
 
-    payload, digest = shell_contract.rr._archive(shell_contract.rr._evidence(pr_numbers=[535]))
-    completed, gh_calls, _created = shell_contract._run_step(tmp_path, digest=digest, archive=payload)
-    assert completed.returncode == 0, completed.stderr
-    calls = [json.loads(line) for line in (tmp_path / "python-calls.jsonl").read_text().splitlines()]
-    orchestration = [args for args in calls if args and args[0].endswith("/hunter_review_orchestrator.py")]
-    assert len(orchestration) == 1, calls
-    arguments = orchestration[0]
-    assert arguments[1] == "ensure"
-    assert arguments[arguments.index("--pr") + 1] == "535"
-    assert not any(arg == "--head" or arg.startswith("--head=") for arg in arguments)
-    assert any("/pulls/535" in call for call in gh_calls), gh_calls
-    recovery = [args for args in calls if args and args[0].endswith("/hunter_codeql_bridge.py")]
-    assert recovery == []
+    def request(method, path, *_args, **_kwargs):
+        assert method == "GET"
+        reads.append(path)
+        if path == f"actions/runs/{rr.RUN_ID}/artifacts?per_page=100":
+            return artifacts
+        if path == f"actions/runs/{rr.RUN_ID}/attempts/{rr.ATTEMPT}/jobs?per_page=100":
+            return jobs
+        raise AssertionError(path)
+
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
+    monkeypatch.setattr(native, "REPO", rr.REPOSITORY)
+    monkeypatch.setattr(native, "event_payload", lambda: event)
+    monkeypatch.setattr(native, "request_json", request)
+    monkeypatch.setattr(native, "open_pull_requests", lambda: pytest.fail("resolver handoff may not sweep"))
+    monkeypatch.setattr(native.transport, "request_rest_bytes", lambda **_kwargs: payload)
+    assert native.candidate_prs() == (535,)
+    assert reads == [
+        f"actions/runs/{rr.RUN_ID}/artifacts?per_page=100",
+        f"actions/runs/{rr.RUN_ID}/attempts/{rr.ATTEMPT}/jobs?per_page=100",
+    ]
+    with pytest.raises(orchestrator.ReconcileHeadChanged):
+        orchestrator.ensure_current("owner/repo", "token", 535, expected_head="a" * 40)
 
 
 def _assert_draft_pr_starts_no_review(monkeypatch, pr_number):
@@ -1032,96 +943,6 @@ def test_a_pushed_head_on_a_draft_pr_dispatches_nothing(monkeypatch):
     before any dispatch.
     """
     _assert_draft_pr_starts_no_review(monkeypatch, 535)
-
-
-def test_unrelated_pull_request_events_do_not_dispatch_reviewer_orchestration():
-    """The trigger set is exactly the review-relevant lifecycle events.
-
-    Waking privileged orchestration on events that cannot change a PR's exact
-    HEAD or its review-required state spends `actions: write` budget and can
-    mint cycles for PRs that have no review request to satisfy.
-    """
-    triggers, pull_request_target = _pull_request_target_types("hunter-governance-reconcile.yml")
-    assert set(pull_request_target.get("types", [])) == {"ready_for_review", "synchronize"}
-    for unrelated in ("closed", "reopened", "labeled", "unlabeled", "edited", "assigned", "converted_to_draft"):
-        assert unrelated not in pull_request_target.get("types", []), unrelated
-    # Nothing else may route an arbitrary pull request event into this job.
-    for other in ("pull_request", "issue_comment", "pull_request_review_thread", "check_run", "check_suite"):
-        assert other not in triggers, other
-
-
-def test_synchronize_reconciliation_never_executes_candidate_code():
-    """The new trigger must stay on the trusted default-branch path.
-
-    `pull_request_target` resolves this file from the base branch and the job
-    checks out `main` with `persist-credentials: false`, so the privileged
-    `actions: write` token is never used to run anything a PR controls.
-    """
-    document = yaml.safe_load(
-        pathlib.Path(REPOSITORY_ROOT, ".github/workflows/hunter-governance-reconcile.yml").read_text(encoding="utf-8")
-    )
-    assert "pull_request" not in _triggers(document)
-
-    steps = document["jobs"]["reconcile"]["steps"]
-    checkouts = [step for step in steps if str(step.get("uses", "")).startswith("actions/checkout")]
-    assert checkouts
-    for step in checkouts:
-        assert step["with"]["ref"] == "main"
-        assert step["with"]["persist-credentials"] is False
-
-    text = pathlib.Path(REPOSITORY_ROOT, ".github/workflows/hunter-governance-reconcile.yml").read_text(
-        encoding="utf-8"
-    )
-    assert "github.event.pull_request.head.sha" not in text
-    assert "actions/checkout@${{" not in text
-
-
-def test_orchestration_bootstraps_only_from_the_trusted_default_branch_checkout():
-    text = pathlib.Path(REPOSITORY_ROOT, ".github/workflows/hunter-governance-reconcile.yml").read_text(
-        encoding="utf-8"
-    )
-    assert "if [ ! -f scripts/hunter_review_orchestrator.py ]; then" in text
-    assert "Bootstrap phase" in text
-
-
-def test_default_branch_without_orchestrator_publishes_bootstrap_pending_without_dispatching_authority():
-    """A bootstrap PR cannot invoke a controller that trusted main does not contain.
-
-    The migration state itself is decided by the trusted default-branch bridge --
-    see ``tests/test_pr473_trusted_bridge_bootstrap.py`` -- because only that tree
-    can tell whether the controller has landed, and only that tree can adopt an
-    exact-head review once one exists. What this lane owns is the guarantee that
-    it hands the decision to that bridge and does nothing else: it runs the
-    trusted copy out of ``engine/``, never a candidate copy of the orchestrator,
-    and reaches no dispatch or comment surface on the way.
-    """
-
-    path = pathlib.Path(REPOSITORY_ROOT, ".github/workflows/hunter-governance-review.yml")
-    workflow = path.read_text(encoding="utf-8")
-    document = yaml.safe_load(workflow)
-
-    runs = [
-        step["run"] for job in document["jobs"].values() for step in job["steps"] if isinstance(step.get("run"), str)
-    ]
-    assert any('python "${BRIDGE}" governance' in run for run in runs)
-
-    for run in runs:
-        assert "python scripts/hunter_review_orchestrator.py" not in run
-        assert "actions/workflows/" not in run
-        assert "issues/${PR_NUMBER}/comments" not in run
-        assert "${GITHUB_WORKSPACE}/engine/scripts/" in run or "BRIDGE" not in run
-
-    checkouts = [
-        step
-        for job in document["jobs"].values()
-        for step in job["steps"]
-        if str(step.get("uses", "")).startswith("actions/checkout")
-    ]
-    assert checkouts, "the lane must check out the trusted tree it executes"
-    for step in checkouts:
-        with_block = step.get("with") or {}
-        assert with_block.get("ref") == "${{ github.event.repository.default_branch }}"
-        assert with_block.get("path") == "engine"
 
 
 def test_review_prerequisites_accept_canonical_review_request_object(monkeypatch):
@@ -1529,12 +1350,6 @@ def test_read_collector_completion_rejects_untrusted_or_wrong_head_run(monkeypat
     assert reason is None
 
 
-def test_reconcile_runs_when_reviewer_collector_completes():
-    root = orchestrator.__file__ and orchestrator.__file__.rsplit("/scripts/", 1)[0]
-    text = open(f"{root}/.github/workflows/hunter-governance-reconcile.yml", encoding="utf-8").read()
-    assert "Hunter Reviewer Collector" in text
-
-
 # ---------------------------------------------------------------------------
 # Production defect: a completed Hunter Reviewer Collector run always executes
 # from the trusted default branch, so its own workflow_run.head_sha is main's
@@ -1549,59 +1364,6 @@ _COLLECTOR_BRANCH_MARKER = (
     'elif [[ "${event_name}" == "workflow_run" '
     '&& "${EVENT_WORKFLOW_RUN_NAME}" == "Hunter Reviewer Collector" ]]; then'
 )
-
-
-def _reconcile_run_script() -> str:
-    document = yaml.safe_load(RECONCILE_WORKFLOW.read_text(encoding="utf-8"))
-    for step in document["jobs"]["reconcile"]["steps"]:
-        if step.get("name") == "Refresh lightweight governance status":
-            return str(step["run"])
-    raise AssertionError("reconcile governance-refresh step not found")
-
-
-def _collector_branch_body() -> str:
-    script = _reconcile_run_script()
-    assert _COLLECTOR_BRANCH_MARKER in script
-    return script.split(_COLLECTOR_BRANCH_MARKER, 1)[1].split("elif", 1)[0]
-
-
-def _extract_collector_pr_numbers(title: str) -> str:
-    """Run the exact committed shell text that derives pr_numbers for a
-    completed 'Hunter Reviewer Collector' run, against a real bash process --
-    exercising the real committed script rather than a reimplementation."""
-
-    completed = subprocess.run(
-        ["bash", "-c", f'set -euo pipefail\n{_collector_branch_body()}\nprintf "%s" "$pr_numbers"'],
-        env={"EVENT_WORKFLOW_RUN_TITLE": title, "PATH": os.environ.get("PATH", "/usr/bin:/bin")},
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return completed.stdout
-
-
-def test_collector_completion_pr_derivation_never_uses_workflow_run_head_sha():
-    """Defect B: main's own SHA must never be mistaken for the candidate HEAD."""
-
-    assert "EVENT_WORKFLOW_RUN_HEAD_SHA" not in _collector_branch_body()
-
-
-def test_collector_completion_pr_derivation_extracts_the_correlated_pr_number():
-    title = f"Hunter Reviewer Collector PR 541 HEAD {'e' * 40}"
-    assert _extract_collector_pr_numbers(title) == "541"
-
-
-def test_collector_completion_pr_derivation_extracts_the_pr_number_with_a_remediation_generation_suffix():
-    title = f"Hunter Reviewer Collector PR 541 HEAD {'e' * 40} GEN {'a' * 16}"
-    assert _extract_collector_pr_numbers(title) == "541"
-
-
-def test_collector_completion_pr_derivation_yields_nothing_for_malformed_or_foreign_titles():
-    """Malformed/mismatched run correlation must never select a PR or head."""
-
-    assert _extract_collector_pr_numbers("some unrelated bot posted this title") == ""
-    assert _extract_collector_pr_numbers("Hunter Reviewer CollectorPR541 HEAD deadbeef") == ""
-    assert _extract_collector_pr_numbers("Hunter Reviewer Collector PR HEAD " + "e" * 40) == ""
 
 
 def test_collector_workflow_publishes_completion_from_its_own_trusted_inputs():
@@ -1625,103 +1387,6 @@ def test_collector_workflow_publishes_completion_from_its_own_trusted_inputs():
 
 
 _GENERIC_WORKFLOW_RUN_MARKER = 'elif [[ "${event_name}" == "workflow_run" ]]; then'
-
-
-def _prerequisite_wake_branch_body() -> str:
-    """The committed shell that derives PR numbers for any workflow_run
-    completion that is not one of the two identity-specialised branches
-    (Governance Review carries its PR number, the collector carries its
-    run-name): the exact-head preflight completions that must find the
-    candidate PR by the head the run was actually built at."""
-
-    script = _reconcile_run_script()
-    assert script.count(_GENERIC_WORKFLOW_RUN_MARKER) == 1
-    return script.split(_GENERIC_WORKFLOW_RUN_MARKER, 1)[1].split("\nelse\n", 1)[0]
-
-
-def _run_prerequisite_wake_body(tmp_path, head_sha: str, stub_output: str, pr_number_env: str) -> tuple[str, list[str]]:
-    """Execute the real committed branch text in bash with a stubbed ``gh``
-    that records its argv and emits ``stub_output`` as the jq result."""
-
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir(exist_ok=True)
-    gh = bin_dir / "gh"
-    gh.write_text(
-        "#!/bin/sh\n"
-        'printf \'%s\\n\' "$@" > "$GH_ARGS_FILE"\n'
-        'if [ -n "${GH_STUB_OUTPUT:-}" ]; then\n'
-        "  printf '%s\\n' \"$GH_STUB_OUTPUT\"\n"
-        "fi\n",
-        encoding="utf-8",
-    )
-    gh.chmod(0o755)
-    args_file = tmp_path / "gh-args"
-    args_file.unlink(missing_ok=True)
-    result = subprocess.run(
-        [
-            "bash",
-            "-c",
-            "set -euo pipefail\npr_numbers=''\nreconcile_gh() { shift; gh \"$@\"; }\n"
-            + _prerequisite_wake_branch_body()
-            + '\nprintf "%s" "$pr_numbers"',
-        ],
-        env={
-            "PATH": f"{bin_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
-            "GITHUB_REPOSITORY": "fafa33/Project-Hunter",
-            "EVENT_WORKFLOW_RUN_HEAD_SHA": head_sha,
-            "EVENT_WORKFLOW_RUN_PR_NUMBER": pr_number_env,
-            "GH_STUB_OUTPUT": stub_output,
-            "GH_ARGS_FILE": str(args_file),
-        },
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return result.stdout, args_file.read_text(encoding="utf-8").splitlines() if args_file.exists() else []
-
-
-def test_prerequisite_completion_wake_selects_the_candidate_pr_by_exact_head_identity(tmp_path):
-    """Unbound runs get one bounded association; event PRs need the live exact-HEAD guard."""
-    body = _prerequisite_wake_branch_body()
-    assert "gh api --paginate" not in body
-    assert "--search" not in body
-    head = "e" * 40
-    output, args = _run_prerequisite_wake_body(tmp_path, head, "592", "")
-    assert output == "592"
-    assert args[:2] == ["api", f"repos/fafa33/Project-Hunter/commits/{head}/pulls?per_page=2"]
-    assert "length == 1" in args[args.index("--jq") + 1]
-
-    assert _run_prerequisite_wake_body(tmp_path, head, "", "")[0] == ""
-    assert _run_prerequisite_wake_body(tmp_path, head, "592", "9999") == ("9999", [])
-    assert _run_prerequisite_wake_body(tmp_path, "invalid", "592", "9999") == ("", [])
-    script = _reconcile_run_script()
-    recheck = script.index('"${invocation_head}" != "${bound_event_head}"')
-    assert '.state == "open" and .base.ref == "main" and .base.repo.full_name == env.GITHUB_REPOSITORY' in script
-    assert recheck < script.index("handoff_pr_numbers+=", recheck)
-    assert recheck < script.index("python scripts/hunter_review_orchestrator.py ensure", recheck)
-
-
-def test_collector_liveness_after_prerequisite_completion_is_event_wired_and_bounded():
-    """Collector liveness (thread PRRT_kwDOTRDHr86rUzHk): the approved
-    continuation for a head whose exact-head preflight was pending when
-    orchestration last ran. Completion of either prerequisite the dispatch
-    decision consults wakes the only actions:write gate, which re-enters the
-    trusted orchestrator scoped to the candidate head, and the 15-minute sweep
-    is the bounded backstop -- no new trigger, no polling loop, no privilege."""
-
-    document = yaml.safe_load(RECONCILE_WORKFLOW.read_text(encoding="utf-8"))
-    workflow_run = document[True]["workflow_run"]
-    assert {"Hunter / Pre-PR Preflight", "Hunter / Trusted Preflight Upgrade"} <= set(workflow_run["workflows"])
-    assert workflow_run["types"] == ["completed"]
-    script = _reconcile_run_script()
-    assert "python scripts/hunter_review_orchestrator.py ensure" in script
-    assert "${event_head}/pulls?per_page=2" in script
-    assert document[True]["schedule"] == [{"cron": "3,18,33,48 * * * *"}]
-    assert document["permissions"]["actions"] == "write"
-    assert document["jobs"]["reconcile"]["timeout-minutes"] == 15
-    checkout = document["jobs"]["reconcile"]["steps"][0]
-    assert checkout["with"]["ref"] == "main"
-    assert checkout["with"]["persist-credentials"] is False
 
 
 def test_collector_trigger_surface_stays_dispatch_only_so_liveness_stays_orchestrator_owned():
@@ -2464,7 +2129,6 @@ def test_commit_status_pagination_keeps_old_trusted_dispatch_proof(monkeypatch):
 def test_pr592_defect_registry_never_claims_unverified_findings_prevented():
     """The learning ledger must not silently promote historical review titles."""
     import json
-    import re
 
     root = REPOSITORY_ROOT
     ledger = json.loads((root / "docs" / "PR592_COPILOT_FINDING_LEDGER.json").read_text())
@@ -2482,8 +2146,25 @@ def test_pr592_defect_registry_never_claims_unverified_findings_prevented():
             for part in (token.strip() for token in evidence.split(";")):
                 file_part, _, selector = part.partition("::")
                 target = REPOSITORY_ROOT / file_part
-                assert target.is_file(), part
-                assert re.search(rf"(def|class)\s+{re.escape(selector)}\b", target.read_text(encoding="utf-8")), part
+                if target.is_file() and re.search(
+                    rf"(def|class)\s+{re.escape(selector)}\b", target.read_text(encoding="utf-8")
+                ):
+                    continue
+                # A retired historical candidate citation remains unchanged
+                # in the ledger. It cannot be counted as prevention; its
+                # current registry entry must remain open and cite real
+                # replacement protection in the canonical path.
+                current = by_id[finding["id"]]
+                assert current["status"] == "open", part
+                replacement = current["test"]
+                assert "::" in replacement and replacement != part and not replacement.startswith("UNVERIFIED"), part
+                replacement_file, _, replacement_selector = replacement.partition("::")
+                replacement_target = REPOSITORY_ROOT / replacement_file
+                assert replacement_target.is_file(), replacement
+                assert re.search(
+                    rf"(def|class)\s+{re.escape(replacement_selector)}\b",
+                    replacement_target.read_text(encoding="utf-8"),
+                ), replacement
 
 
 def test_missing_workflow_permission_baseline_is_detected_in_action_guard():
@@ -2562,18 +2243,6 @@ def _publishes_protected_checks(document):
     return False
 
 
-def test_status_publishing_workflows_are_never_head_resolved():
-    publishing = [
-        (path.name, _triggers(document))
-        for path, document in _workflow_documents()
-        if isinstance(document, dict) and _publishes_protected_checks(document)
-    ]
-    assert publishing, "no workflow publishes protected commit statuses"
-    for name, triggers in publishing:
-        assert "pull_request" not in triggers, name
-    assert "hunter-governance-reconcile.yml" in {name for name, _ in publishing}
-
-
 def test_no_dispatch_entry_point_selects_a_git_ref():
     selectors = {"ref", "branch", "revision", "head_ref", "git_ref", "target_ref"}
     for path, document in _workflow_documents():
@@ -2619,18 +2288,6 @@ def test_an_unreadable_status_history_fails_the_cycle_closed(monkeypatch):
     monkeypatch.setattr(orchestrator, "request_json", request)
     state, cycle, diagnostic = orchestrator.read_cycle("owner/repo", "token", 472, HEAD)
     assert (state, cycle, diagnostic) == ("absent", None, None)
-
-
-def test_reconcile_distinguishes_exact_head_waiting_from_execution_failure():
-    from pathlib import Path
-
-    workflow = Path(".github/workflows/hunter-governance-reconcile.yml").read_text()
-    assert "orchestration_rc=0" in workflow
-    assert "orchestration_rc=$?" in workflow
-    assert '"${orchestration_rc}" -eq 3' in workflow
-    assert "WAITING_FOR_EXACT_HEAD_REVIEW for PR #" in workflow
-    assert '"${orchestration_rc}" -ne 0' in workflow
-    assert "failures=1" in workflow
 
 
 def test_orchestrator_unavailable_is_pending_not_completed(monkeypatch):
@@ -2686,19 +2343,6 @@ def test_reconcile_expected_head_rejects_raced_orchestrator_before_side_effects(
     )
     with pytest.raises(orchestrator.ReconcileHeadChanged):
         orchestrator.ensure_current("owner/repo", "token", 748, expected_head="a" * 40)
-
-
-def test_reconcile_workflow_passes_expected_head_to_both_trusted_controllers():
-    from pathlib import Path
-
-    source = (Path(__file__).resolve().parents[1] / ".github/workflows/hunter-governance-reconcile.yml").read_text()
-    assert '--expected-head "${invocation_head}"' in source
-    assert source.count('--expected-head "${invocation_head}"') == 2
-    assert source.count('if [ "${') >= 1
-    assert source.count('"-eq 5"') == 0  # Bash compares the numeric result, not a string.
-    assert source.count(" -eq 5 ]") == 2
-    # Two trusted controller calls plus the Issue #575 post-marker HEAD race.
-    assert source.count("suppressing invocation outcome markers") == 3
 
 
 def test_exact_head_codex_completion_prevents_new_collector_dispatch(monkeypatch):
@@ -2820,9 +2464,7 @@ def test_trusted_native_ready_requires_exact_repository_pr_and_head(monkeypatch,
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_REPOSITORY", repo)
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request_target")
-    monkeypatch.setenv(
-        "GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-governance-reconcile.yml@refs/heads/main"
-    )
+    monkeypatch.setenv("GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-merge-readiness.yml@refs/heads/main")
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(path))
     payload = {
         "action": "ready_for_review",
@@ -2839,8 +2481,11 @@ def test_trusted_native_ready_requires_exact_repository_pr_and_head(monkeypatch,
     assert orchestrator.trusted_native_ready_event(repo, 472, HEAD)
     assert not orchestrator.trusted_native_ready_event(repo, 473, HEAD)
     assert not orchestrator.trusted_native_ready_event(repo, 472, "b" * 40)
+    monkeypatch.setenv("GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-merge-readiness.yml@refs/heads/topic")
+    assert not orchestrator.trusted_native_ready_event(repo, 472, HEAD)
+
     monkeypatch.setenv(
-        "GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-governance-reconcile.yml@refs/heads/topic"
+        "GITHUB_WORKFLOW_REF", f"{repo}/.github/workflows/hunter-governance-reconcile.yml@refs/heads/main"
     )
     assert not orchestrator.trusted_native_ready_event(repo, 472, HEAD)
 

@@ -634,6 +634,9 @@ def collect_attempts(
                 checkpoint("interrupted", trigger)
                 raise
             assert trigger is not None
+            incomplete_blockers = state in {"timed_out", "unacknowledged"} and bool(trigger.get("incomplete_findings"))
+            if incomplete_blockers:
+                state = "blocking"
             if ack_elapsed is None:
                 ack_elapsed = backend.now() - start
             records.append(
@@ -660,30 +663,40 @@ def collect_attempts(
                     "elapsed_seconds": backend.now() - start,
                     "outcome": state,
                     "reason_code": (
-                        "INVALID_REVIEW_RESULT"
-                        if state == "unavailable" and trigger.get("invalid_result") is True
+                        "INCOMPLETE_REVIEW_WITH_FINDINGS"
+                        if incomplete_blockers
                         else (
-                            trigger["request_error"]
-                            if state == "unavailable" and "request_error" in trigger
+                            "INVALID_REVIEW_RESULT"
+                            if state == "unavailable" and trigger.get("invalid_result") is True
                             else (
-                                "QUOTA_OR_USAGE_LIMIT"
-                                if state == "unavailable" and agent.get("id") == "codex"
-                                else {
-                                    "unacknowledged": "NO_ACK_TIMEOUT",
-                                    "timed_out": "REVIEW_TIMEOUT",
-                                    "unavailable": (
-                                        "PROVIDER_CONFIG_BLOCKED"
-                                        if trigger.get("config_blocked") is True
-                                        else "PROVIDER_UNAVAILABLE"
-                                    ),
-                                    "completed_without_authority": "PROVIDER_COMPLETED_WITHOUT_AUTHORITY",
-                                    "blocking": "BLOCKING_FINDINGS",
-                                    "clear": "CLEAR",
-                                }[state]
+                                trigger["request_error"]
+                                if state == "unavailable" and "request_error" in trigger
+                                else (
+                                    "QUOTA_OR_USAGE_LIMIT"
+                                    if state == "unavailable" and agent.get("id") == "codex"
+                                    else {
+                                        "unacknowledged": "NO_ACK_TIMEOUT",
+                                        "timed_out": "REVIEW_TIMEOUT",
+                                        "unavailable": (
+                                            "PROVIDER_CONFIG_BLOCKED"
+                                            if trigger.get("config_blocked") is True
+                                            else "PROVIDER_UNAVAILABLE"
+                                        ),
+                                        "completed_without_authority": "PROVIDER_COMPLETED_WITHOUT_AUTHORITY",
+                                        "blocking": "BLOCKING_FINDINGS",
+                                        "clear": "CLEAR",
+                                    }[state]
+                                )
                             )
                         )
                     ),
                     "config_reason": trigger.get("config_reason"),
+                    **(
+                        {"finding_comment_ids": trigger["finding_comment_ids"]}
+                        if trigger.get("finding_comment_ids")
+                        else {}
+                    ),
+                    **({"review_completed": False} if incomplete_blockers else {}),
                     **({k: trigger[k] for k in ("provider", "response_digest", "head_sha") if k in trigger}),
                 }
             )
@@ -952,6 +965,13 @@ def parse_api_result(body: str) -> dict[str, Any] | None:
     return value
 
 
+REVIEW_COMPLETION_INSTRUCTION = (
+    "Complete all independently reviewable changed surfaces before the final verdict. "
+    "Continue after each independent finding, aggregate every actionable finding, and do not claim "
+    "completion if the review is partial or its required evidence is unavailable. "
+)
+
+
 def trigger_body(
     head: str,
     claims_id: str,
@@ -980,7 +1000,8 @@ def trigger_body(
         (method.split(":", 1)[1] if method.startswith("github-pr-comment:") else "Trusted GitHub review request")
         + f"\nReview exact HEAD {head} and the complete review request in "
         f"{review.REVIEW_RELATIVE_PATH}. Report any blocking findings; do not issue a clear verdict if any remain. "
-        "After completing the substantive review, if all requested claims are satisfied and no blockers remain, "
+        + REVIEW_COMPLETION_INSTRUCTION
+        + "After completing the substantive review, if all requested claims are satisfied and no blockers remain, "
         "reply with only this JSON result, filling in your own substantive summary: "
         + json.dumps(ack)
         + f'\nCollector invocation: {run_id}/{run_attempt}/{agent["id"]}/{number}.'
@@ -1094,7 +1115,9 @@ class GitHubBackend:
             f"Repository={self.repository} PR={self.pr} HEAD={self.expected_head} claims_id={self.claims_id}. "
             "Return JSON only with verdict, summary, and findings. findings must be an array of objects with severity, path, line, and evidence. "
             "Use clear only when no substantive correctness, security, governance, exact-head, or fail-closed defect remains; clear requires an empty findings array. "
-            "Blocking requires at least one structured actionable finding. Never return blocking without findings.\n\nDIFF:\n"
+            "Blocking requires at least one structured actionable finding. Never return blocking without findings. "
+            + REVIEW_COMPLETION_INSTRUCTION
+            + "\n\nDIFF:\n"
             + candidate_diff
         )
         if provider == "gemini":
@@ -1561,6 +1584,9 @@ class GitHubBackend:
         created = str(trigger["created_at"])
         reviews = _pages(self.repository, self.token, f"pulls/{self.pr}/reviews")
         if agent.get("id") == "codex" and self._exact_head_native_clear(reviews):
+            if trigger.get("incomplete_findings"):
+                trigger["incomplete_findings"] = False
+                return "blocking"
             return "clear"
         matching_reviews = [
             item
@@ -1576,6 +1602,9 @@ class GitHubBackend:
             if state == "CHANGES_REQUESTED":
                 return "blocking"
             if state == "APPROVED":
+                if agent.get("id") == "codex" and trigger.get("incomplete_findings"):
+                    trigger["incomplete_findings"] = False
+                    return "blocking"
                 return "clear"
             if state == "COMMENTED":
                 if agent.get("id") == "codex" and governance._substantive_review_body(body):
@@ -1587,7 +1616,13 @@ class GitHubBackend:
                 if governance._substantive_review_body(body):
                     return "blocking"
         summary_completed = False
+        completed_at = ""
+        last_partial_at = ""
         unavailable = False
+        clear_seen = False
+        blocking_seen = False
+        blocking_completed = False
+        finding_ids: set[int] = set(trigger.get("finding_comment_ids", ()))
         for item in _pages(self.repository, self.token, f"issues/{self.pr}/comments"):
             if (item.get("user") or {}).get("login", "").lower() != login:
                 continue
@@ -1597,8 +1632,11 @@ class GitHubBackend:
             # Stop waiting once the exact-head provider completed; report
             # completion without authority and keep review authority separate.
             # A later actionable review takes precedence (handled above).
-            if agent.get("id") == "codex" and governance.native_codex_summary_completed(body, self.expected_head):
-                summary_completed = True
+            if agent.get("id") == "codex" and body.startswith("<!-- codex-pull-request-review-summary -->"):
+                if governance.native_codex_summary_completed(body, self.expected_head):
+                    summary_completed = True
+                    completed_at = max(completed_at, str(item.get("created_at") or ""))
+                # A running, malformed or foreign summary is not a verdict.
                 continue
             if str(item.get("created_at") or "") < created:
                 continue
@@ -1610,14 +1648,33 @@ class GitHubBackend:
                 and ack.get("collector_run_id") == int(trigger.get("collector_run_id") or self.run_id)
                 and ack.get("trigger_id") == int(trigger.get("id") or 0)
             ):
-                return "clear"
+                clear_seen = True
+                continue
             if agent.get("id") == "codex" and self._native_clear(body, self.expected_head):
-                return "clear"
+                clear_seen = True
+                continue
             if self._unavailable(body):
                 unavailable = True
                 continue
             if governance._substantive_review_body(body):
+                blocking_seen = True
+                if type(item.get("id")) is int and item["id"] > 0:
+                    finding_ids.add(item["id"])
+                marker = re.search(r"\*\*reviewed commit:\*\*\s*`([0-9a-f]{7,40})`", body, re.IGNORECASE)
+                if agent.get("id") != "codex" or (marker and self.expected_head.startswith(marker.group(1).lower())):
+                    blocking_completed = True
+                else:
+                    last_partial_at = max(last_partial_at, str(item.get("created_at") or ""))
+        if finding_ids:
+            trigger["finding_comment_ids"] = sorted(finding_ids)
+        if blocking_seen or trigger.get("incomplete_findings"):
+            if blocking_completed or (summary_completed and completed_at >= last_partial_at) or clear_seen:
+                trigger["incomplete_findings"] = False
                 return "blocking"
+            trigger["incomplete_findings"] = True
+            return "waiting"
+        if clear_seen:
+            return "clear"
         return "completed_without_authority" if summary_completed else "unavailable" if unavailable else "waiting"
 
     def responded(self, agent: dict[str, Any], trigger: dict[str, Any]) -> bool:
@@ -1989,7 +2046,15 @@ def load_exhaustion(
                     number,
                     receipt_generation,
                 )
-                body_matches = trigger.get("body") == expected_body
+                # This is an already-authenticated immutable collector run
+                # and artifact. The exact legacy instruction is historical
+                # exhaustion evidence only; new invocations always request
+                # full review. Identity, timestamps, bot and claims are
+                # independently checked below exactly as before.
+                body_matches = trigger.get("body") in {
+                    expected_body,
+                    expected_body.replace(REVIEW_COMPLETION_INSTRUCTION, "", 1),
+                }
             if (
                 not body_matches
                 or trigger.get("created_at") != record.get("trigger_created_at")

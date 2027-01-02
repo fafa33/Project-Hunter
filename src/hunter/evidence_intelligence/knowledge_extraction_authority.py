@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -40,6 +41,7 @@ class KnowledgeFinding:
     fix_reference: str
     regression_evidence: tuple[str, ...]
     claimed_family_id: str | None = None
+    owner_adjudication: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -55,6 +57,7 @@ class KnowledgeExtractionProposal:
     canonical_family_id: str | None
     canonical_write_authorized: bool
     rationale: str
+    scoped_clause: dict[str, str] | None = None
 
 
 def _tuple_of_strings(value: Any, field: str) -> tuple[str, ...]:
@@ -94,6 +97,7 @@ def finding_from_dict(raw: Any) -> KnowledgeFinding:
         "fix_reference",
         "regression_evidence",
         "claimed_family_id",
+        "owner_adjudication",
     }
     unknown = sorted(set(raw) - allowed)
     if unknown:
@@ -111,7 +115,247 @@ def finding_from_dict(raw: Any) -> KnowledgeFinding:
         fix_reference=_exact_scalar(raw, "fix_reference", str),
         regression_evidence=_tuple_of_strings(raw.get("regression_evidence"), "regression_evidence"),
         claimed_family_id=_exact_scalar(raw, "claimed_family_id", str, optional=True),
+        owner_adjudication=_exact_scalar(raw, "owner_adjudication", dict, optional=True),
     )
+
+
+_OWNER_FIELDS = frozenset(
+    {
+        "schema_version",
+        "repository",
+        "source_pr",
+        "opening_comment_id",
+        "reply_comment_id",
+        "owner_login",
+        "owner_id",
+        "reply_body",
+        "reply_sha256",
+        "reviewed_head_sha",
+        "reviewed_base_sha",
+        "source_event_head_sha",
+        "affected_path",
+        "correction_commit",
+        "regression_evidence",
+        "family_id",
+        "invariant",
+    }
+)
+_FAMILY_TAG = re.compile(r"\[family:(DFF-[0-9]{3})\]", re.I)
+# Shared bounded selector parser: one source for collection, replay and owner
+# control. These limits are evidence contracts, not tuning knobs.
+OWNER_TEST_PREFIX = "[test:"
+MAX_OWNER_TEST_SELECTOR_CHARS = 512
+MAX_OWNER_TEST_TAGS = 64
+
+
+def _owner_test_tags(body: str) -> list[tuple[int, int, str]]:
+    """Scan once; preserve exact accepted selector bytes and removal spans."""
+    tags: list[tuple[int, int, str]] = []
+    position = 0
+    while len(tags) <= MAX_OWNER_TEST_TAGS:
+        bracket = body.find("[", position)
+        if bracket < 0:
+            break
+        if body[bracket : bracket + len(OWNER_TEST_PREFIX)].lower() != OWNER_TEST_PREFIX:
+            position = bracket + 1
+            continue
+        content_start = bracket + len(OWNER_TEST_PREFIX)
+        close = body.find("]", content_start)
+        if close < 0:
+            break
+        position = close + 1
+        if close - content_start > MAX_OWNER_TEST_SELECTOR_CHARS:
+            continue
+        content = body[content_start:close]
+        separator = content.rfind("::")
+        if separator <= 0 or separator + 2 >= len(content):
+            continue
+        tags.append((bracket, position, content))
+    return tags
+
+
+def owner_test_selectors(body: str) -> tuple[str, ...]:
+    """Bounded, case-preserving exact selectors in encounter order."""
+    return tuple(value for _, _, value in _owner_test_tags(body)[:MAX_OWNER_TEST_TAGS])
+
+
+def structured_owner_disposition(body: str) -> tuple[str, str, str, str | None, list[str]] | None:
+    """The existing owner disposition parser, centralized for collection and replay."""
+    from hunter.evidence_intelligence.historical_evidence_adjudication import split_owner_disposition
+
+    classification, substance, fix_reference = split_owner_disposition(body)
+    if classification is None:
+        return None
+    family_match = _FAMILY_TAG.search(substance)
+    tags = _owner_test_tags(substance)
+    if len(tags) > MAX_OWNER_TEST_TAGS:
+        return None
+    tests = [value for _, _, value in tags]
+    family = family_match.group(1).upper() if family_match else None
+    parts: list[str] = []
+    cursor = 0
+    for start, end, _ in tags:
+        parts.append(substance[cursor:start])
+        cursor = end
+    parts.append(substance[cursor:])
+    clean = " ".join(_FAMILY_TAG.sub(" ", " ".join(parts)).split())
+    return classification, clean, fix_reference, family, tests
+
+
+def validate_owner_adjudication(
+    raw: Any, *, repository: str | None = None, owner_login: str | None = None
+) -> dict[str, Any]:
+    """Validate exact captured bytes and their parsed scope; not authentication of a caller.
+
+    The caller must obtain this object from the existing authenticated collector. A trusted
+    Writer binds it to its configured repository/owner before signing. Raw evidence alone
+    grants neither a receipt nor registry-write authority.
+    """
+    if not isinstance(raw, dict) or set(raw) != _OWNER_FIELDS:
+        raise KnowledgeExtractionError("owner adjudication fields differ from closed schema")
+    if raw["schema_version"] != "hunter-owner-adjudication-v1":
+        raise KnowledgeExtractionError("owner adjudication schema is unsupported")
+    if any(
+        type(raw[k]) is not int or raw[k] <= 0
+        for k in ("source_pr", "opening_comment_id", "reply_comment_id", "owner_id")
+    ):
+        raise KnowledgeExtractionError("owner adjudication identities must be positive integers")
+    if raw["opening_comment_id"] == raw["reply_comment_id"]:
+        raise KnowledgeExtractionError("owner reply must bind a distinct opening comment")
+    repo, owner = raw["repository"], raw["owner_login"]
+    if (
+        not isinstance(repo, str)
+        or re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo) is None
+        or not isinstance(owner, str)
+        or owner != repo.split("/", 1)[0]
+        or (repository is not None and repo != repository)
+        or (owner_login is not None and owner != owner_login)
+    ):
+        raise KnowledgeExtractionError("owner adjudication repository or owner mismatch")
+    if (
+        any(
+            type(raw[k]) is not str or SHA_PATTERN.fullmatch(raw[k]) is None
+            for k in ("reviewed_head_sha", "reviewed_base_sha", "source_event_head_sha", "correction_commit")
+        )
+        or raw["correction_commit"] != raw["reviewed_head_sha"]
+    ):
+        raise KnowledgeExtractionError("owner adjudication requires exact correction HEAD/Base/source")
+    body = raw["reply_body"]
+    if not isinstance(body, str) or "\x00" in body:
+        raise KnowledgeExtractionError("owner reply must be complete UTF-8 text")
+    try:
+        body_digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    except UnicodeError:
+        raise KnowledgeExtractionError("owner reply is not valid UTF-8") from None
+    if raw["reply_sha256"] != body_digest:
+        raise KnowledgeExtractionError("owner reply digest mismatch")
+    # Reject conflicting/duplicate tags instead of letting the first tag win.
+    tags = [value for _, _, value in _owner_test_tags(body)]
+    if len(_FAMILY_TAG.findall(body)) != 1 or len(tags) > MAX_OWNER_TEST_TAGS or len(tags) != len(set(tags)):
+        raise KnowledgeExtractionError("owner reply has ambiguous family or regression tags")
+    parsed = structured_owner_disposition(body)
+    if parsed != (
+        "confirmed",
+        raw["invariant"],
+        raw["correction_commit"],
+        raw["family_id"],
+        raw["regression_evidence"],
+    ):
+        raise KnowledgeExtractionError("owner reply does not reproduce claimed adjudication")
+    if (
+        not isinstance(raw["invariant"], str)
+        or not raw["invariant"].strip()
+        or not isinstance(raw["family_id"], str)
+        or DFF_PATTERN.fullmatch(raw["family_id"]) is None
+        or not isinstance(raw["affected_path"], str)
+        or not KnowledgeExtractionAuthority._is_canonical_repo_path(raw["affected_path"])
+        or not raw["regression_evidence"]
+        or any(not isinstance(x, str) or "::" not in x for x in raw["regression_evidence"])
+    ):
+        raise KnowledgeExtractionError("owner adjudication scope is incomplete")
+    return dict(raw)
+
+
+def learning_clause_id(family_id: str, canonical_clause: str) -> str:
+    return hashlib.sha256((family_id + "\x00" + canonical_clause).encode("utf-8")).hexdigest()
+
+
+def validate_learning_clauses(family: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """One explicit, exact clause mapping in the existing protected defect registry."""
+    clauses = family.get("learning_clauses", [])
+    if not isinstance(clauses, list):
+        raise KnowledgeExtractionError("learning clauses must be a list")
+    seen: set[tuple[str, str]] = set()
+    for entry in clauses:
+        if not isinstance(entry, dict) or set(entry) != {
+            "clause_id",
+            "canonical_clause",
+            "source_clause",
+            "affected_path",
+            "regression_evidence",
+        }:
+            raise KnowledgeExtractionError("learning clause fields differ from closed schema")
+        canonical, source, path = entry["canonical_clause"], entry["source_clause"], entry["affected_path"]
+        if not all(isinstance(v, str) and v.strip() for v in (canonical, source, path)):
+            raise KnowledgeExtractionError("learning clause text/path is incomplete")
+        # A complete exact sentence, not an arbitrary matching substring or paraphrase.
+        if canonical not in re.split(r"(?<=\.)\s+", str(family["invariant"])):
+            raise KnowledgeExtractionError("learning clause is not an exact canonical invariant sentence")
+        if entry["clause_id"] != learning_clause_id(str(family["id"]), canonical):
+            raise KnowledgeExtractionError("learning clause identity mismatch")
+        if not any(
+            KnowledgeExtractionAuthority._path_intersects(path, s) for s in family["applicability"]["changed_paths"]
+        ):
+            raise KnowledgeExtractionError("learning clause path is not applicable")
+        tests = entry["regression_evidence"]
+        if (
+            not isinstance(tests, list)
+            or not tests
+            or any(not isinstance(t, str) or t not in family["regression_evidence"] for t in tests)
+            or len(tests) != len(set(tests))
+        ):
+            raise KnowledgeExtractionError("learning clause regression is not registered")
+        if (source, path) in seen:
+            raise KnowledgeExtractionError("ambiguous learning clause mapping")
+        seen.add((source, path))
+    return list(clauses)
+
+
+def scoped_clause_binding(
+    adjudication: Mapping[str, Any], family: Mapping[str, Any], registry_digest: str
+) -> dict[str, str] | None:
+    """Exact protected registry mapping, separate from the owner-authored source bytes."""
+    if family["id"] != adjudication["family_id"]:
+        return None
+    matches = [
+        c
+        for c in validate_learning_clauses(family)
+        if c["source_clause"] == adjudication["invariant"]
+        and c["affected_path"] == adjudication["affected_path"]
+        and c["regression_evidence"] == adjudication["regression_evidence"]
+    ]
+    if len(matches) != 1:
+        return None
+    return {
+        "clause_id": matches[0]["clause_id"],
+        "canonical_clause": matches[0]["canonical_clause"],
+        "registry_digest": registry_digest,
+    }
+
+
+def finding_payload(finding: KnowledgeFinding) -> dict[str, Any]:
+    result = asdict(finding)
+    if finding.owner_adjudication is None:
+        result.pop("owner_adjudication")
+    return result
+
+
+def proposal_payload(proposal: KnowledgeExtractionProposal) -> dict[str, Any]:
+    result = asdict(proposal)
+    result["finding"] = finding_payload(proposal.finding)
+    if proposal.scoped_clause is None:
+        result.pop("scoped_clause")
+    return result
 
 
 class KnowledgeExtractionAuthority:
@@ -119,6 +363,26 @@ class KnowledgeExtractionAuthority:
 
     def __init__(self, registry_path: Path) -> None:
         self._registry_path = registry_path
+
+    def scoped_families(self) -> frozenset[str]:
+        families, _ = self._load_families()
+        return frozenset(key for key, family in families.items() if family.get("learning_clauses"))
+
+    def bind_owner_clause(self, adjudication: Any, *, repository: str, owner_login: str) -> dict[str, str] | None:
+        try:
+            raw = self._registry_path.read_bytes()
+        except OSError as error:
+            raise KnowledgeExtractionError("canonical registry is unreadable") from error
+        return self.bind_owner_clause_bytes(adjudication, raw, repository=repository, owner_login=owner_login)
+
+    @classmethod
+    def bind_owner_clause_bytes(
+        cls, adjudication: Any, raw: bytes, *, repository: str, owner_login: str
+    ) -> dict[str, str] | None:
+        proof = validate_owner_adjudication(adjudication, repository=repository, owner_login=owner_login)
+        families, digest = cls._parse_families(raw)
+        family = families.get(proof["family_id"])
+        return scoped_clause_binding(proof, family, digest) if family is not None else None
 
     def extract(self, finding: KnowledgeFinding) -> KnowledgeExtractionProposal:
         self._validate_finding(finding)
@@ -150,6 +414,21 @@ class KnowledgeExtractionAuthority:
                 "ambiguous",
                 None,
                 "claimed family does not exist in the canonical registry",
+            )
+
+        if finding.owner_adjudication is not None:
+            scoped = scoped_clause_binding(finding.owner_adjudication, family, registry_digest)
+            if scoped is None:
+                return self._proposal(
+                    finding, registry_digest, "ambiguous", None, "owner clause has no exact protected mapping"
+                )
+            return self._proposal(
+                finding,
+                registry_digest,
+                "existing-family",
+                finding.claimed_family_id,
+                "exact scoped owner clause and registered regression match",
+                scoped_clause=scoped,
             )
 
         if not self._matches(finding, family):
@@ -205,6 +484,23 @@ class KnowledgeExtractionAuthority:
         if finding.claimed_family_id is not None and not DFF_PATTERN.fullmatch(finding.claimed_family_id):
             raise KnowledgeExtractionError("claimed_family_id must be canonical DFF identity")
 
+        if finding.owner_adjudication is not None:
+            proof = validate_owner_adjudication(finding.owner_adjudication)
+            if (
+                finding.source_kind != "independent-review"
+                or finding.classification != "confirmed"
+                or finding.source_pr != proof["source_pr"]
+                or finding.reviewed_head_sha != proof["reviewed_head_sha"]
+                or finding.reviewed_base_sha != proof["reviewed_base_sha"]
+                or finding.invariant != proof["invariant"]
+                or finding.fix_reference != proof["correction_commit"]
+                or finding.affected_paths != (proof["affected_path"],)
+                or finding.regression_evidence != tuple(proof["regression_evidence"])
+                or finding.claimed_family_id != proof["family_id"]
+                or not finding.finding_id.startswith(f"github-review:review-comment-{proof['opening_comment_id']}@")
+            ):
+                raise KnowledgeExtractionError("finding contradicts its owner adjudication")
+
         # Excluded evidence stays auditable but does not need fix/regression proof because
         # it is forbidden from becoming defect knowledge.
         if finding.classification in EXCLUDED_CLASSIFICATIONS:
@@ -225,8 +521,23 @@ class KnowledgeExtractionAuthority:
     def _load_families(self) -> tuple[dict[str, dict[str, Any]], str]:
         try:
             raw_bytes = self._registry_path.read_bytes()
-            raw = json.loads(raw_bytes)
-        except (OSError, json.JSONDecodeError) as exc:
+        except OSError as exc:
+            raise KnowledgeExtractionError("canonical registry is unreadable") from exc
+        return self._parse_families(raw_bytes)
+
+    @staticmethod
+    def _parse_families(raw_bytes: bytes) -> tuple[dict[str, dict[str, Any]], str]:
+        def unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            result: dict[str, Any] = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError("duplicate registry key")
+                result[key] = value
+            return result
+
+        try:
+            raw = json.loads(raw_bytes, object_pairs_hook=unique_pairs)
+        except (UnicodeError, ValueError) as exc:
             raise KnowledgeExtractionError("canonical registry is unreadable") from exc
         families = raw.get("families") if isinstance(raw, dict) else None
         if not isinstance(families, list):
@@ -260,6 +571,7 @@ class KnowledgeExtractionAuthority:
                 raise KnowledgeExtractionError(f"{family_id}: changed_paths must be non-empty strings")
             if not isinstance(prevention, dict) or prevention.get("boundary") not in CANONICAL_PREVENTION_BOUNDARIES:
                 raise KnowledgeExtractionError(f"{family_id}: prevention boundary must be canonical")
+            validate_learning_clauses(family)
             result[family_id] = family
         registry_digest = hashlib.sha256(raw_bytes).hexdigest()
         return result, registry_digest
@@ -297,11 +609,13 @@ class KnowledgeExtractionAuthority:
         outcome: str,
         family_id: str | None,
         rationale: str,
+        scoped_clause: dict[str, str] | None = None,
     ) -> str:
         payload = json.dumps(
             {
                 "schema_version": SCHEMA_VERSION,
-                "finding": asdict(finding),
+                "finding": finding_payload(finding),
+                **({"scoped_clause": scoped_clause} if scoped_clause is not None else {}),
                 "registry_digest": registry_digest,
                 "outcome": outcome,
                 "canonical_family_id": family_id,
@@ -320,8 +634,11 @@ class KnowledgeExtractionAuthority:
         outcome: Literal["existing-family", "candidate-new-family", "excluded", "ambiguous"],
         family_id: str | None,
         rationale: str,
+        scoped_clause: dict[str, str] | None = None,
     ) -> KnowledgeExtractionProposal:
-        proposal_id = KnowledgeExtractionAuthority._proposal_id(finding, registry_digest, outcome, family_id, rationale)
+        proposal_id = KnowledgeExtractionAuthority._proposal_id(
+            finding, registry_digest, outcome, family_id, rationale, scoped_clause
+        )
         return KnowledgeExtractionProposal(
             schema_version=SCHEMA_VERSION,
             proposal_id=proposal_id,
@@ -334,4 +651,5 @@ class KnowledgeExtractionAuthority:
             canonical_family_id=family_id,
             canonical_write_authorized=False,
             rationale=rationale,
+            scoped_clause=scoped_clause,
         )

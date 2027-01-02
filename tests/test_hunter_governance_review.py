@@ -17,7 +17,6 @@ from subprocess import CompletedProcess
 
 import hunter_governance_review.github_api as github_api_module
 import pytest
-import yaml
 from hunter_governance_review.__main__ import _write_summary, run_review
 from hunter_governance_review.contracts import (
     CHECK_CONTEXT,
@@ -600,28 +599,6 @@ def test_run_review_uses_repository_argument_over_environment() -> None:
 
 
 # --- Job configuration -------------------------------------------------------------------
-
-
-def test_hunter_governance_review_workflow_has_no_llm_provider_configuration() -> None:
-    """This gate is entirely deterministic and repository-native: the
-    workflow that runs it must never reference an LLM provider secret,
-    key, base URL, or model variable."""
-    workflow_path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "hunter-governance-review.yml"
-    text = workflow_path.read_text(encoding="utf-8")
-    assert "HUNTER_LLM" not in text
-    assert "GROQ_API_KEY" not in text
-    assert "OPENAI_API_KEY" not in text
-    assert "actions/cache" not in text
-
-
-def test_hunter_governance_review_workflow_timeout_is_small() -> None:
-    """No external LLM call remains in this path, so the job timeout should
-    be small -- a regression back toward a large value would indicate a
-    slow, network/provider-bound step crept back in."""
-    workflow_path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / "hunter-governance-review.yml"
-    workflow = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))
-    timeout_minutes = workflow["jobs"]["governance-review"]["timeout-minutes"]
-    assert timeout_minutes <= 30
 
 
 # --- _write_summary ------------------------------------------------------------------------

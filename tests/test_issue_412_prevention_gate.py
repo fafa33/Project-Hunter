@@ -31,6 +31,7 @@ import hunter_defect_prevention_preflight as prevention
 import hunter_governance_review_v2 as core
 import hunter_pre_push
 import hunter_pre_ready_review as review
+import hunter_validation_receipt as validation_receipt
 import hunter_writer_provenance as provenance
 import pytest
 import yaml
@@ -2910,7 +2911,7 @@ def test_pre_push_refuses_an_unbound_writer_before_any_network_push(monkeypatch,
     """The whole point of Issue #412: the refusal happens locally, not after a push."""
     pushed: list[object] = []
     monkeypatch.setattr(hunter_pre_push, "_run_git", _pre_push_git(tmp_path, HEAD))
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     monkeypatch.setattr(
         hunter_pre_push, "_run_hgcc_contract_check", lambda _repo: type("Result", (), {"returncode": 0, "stderr": ""})()
     )
@@ -2938,7 +2939,7 @@ def test_pre_push_refuses_an_unbound_writer_before_any_network_push(monkeypatch,
 def test_pre_push_admits_a_bound_multi_commit_range(monkeypatch, tmp_path: Path) -> None:
     """The paired positive: a bound range reaches the canonical preflight."""
     monkeypatch.setattr(hunter_pre_push, "_run_git", _pre_push_git(tmp_path, HEAD))
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     monkeypatch.setattr(
         hunter_pre_push, "_run_hgcc_contract_check", lambda _repo: type("Result", (), {"returncode": 0, "stderr": ""})()
     )
@@ -2950,11 +2951,9 @@ def test_pre_push_admits_a_bound_multi_commit_range(monkeypatch, tmp_path: Path)
     monkeypatch.setattr(hunter_pre_push, "_select_preflight_mode", lambda _head: hunter_pre_push.NORMAL_MODE)
     # Issue #588: these pre-push integration fixtures isolate review/ingress
     # behavior; the workflow and impact gates have dedicated regression tests.
-    monkeypatch.setattr(hunter_pre_push, "_run_workflow_trigger_contracts", lambda _head: 0)
-    monkeypatch.setattr(hunter_pre_push, "_run_mapped_regressions", lambda _head: 0)
     monkeypatch.setattr(hunter_pre_push, "_require_persistent_worktree", lambda _root: None)
     monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", lambda: 0)
-    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda _head: 0)
+    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda _head, **_kwargs: 0)
 
     class _Completed:
         returncode = 0
@@ -3509,40 +3508,15 @@ def test_a_pull_request_cannot_stand_in_for_the_governing_issue(monkeypatch) -> 
 
 
 def test_candidate_admission_reconciles_after_the_trusted_upgrade_completes() -> None:
-    """The Codex P1: a pending head must not stay Ready with nothing re-checking it.
-
-    Admission is deliberately not returned to Draft while a trusted proof is
-    still running. That is only safe if something re-evaluates admission once the
-    proof lands -- otherwise a head marked Ready mid-proof stays Ready while
-    unadmitted, contrary to unadmitted_head_state=draft. Trusted-upgrade
-    completion previously triggered only the status-only Governance Review.
-    """
-    workflow = yaml.safe_load((ROOT / ".github/workflows/hunter-candidate-admission.yml").read_text(encoding="utf-8"))
+    """The one trusted publisher observes exact proof completion and cannot leave unadmitted Ready."""
+    workflow = yaml.safe_load((ROOT / ".github/workflows/hunter-merge-readiness.yml").read_text())
     triggers = workflow[True]["workflow_run"]["workflows"]
-
     assert "Hunter / Trusted Preflight Upgrade" in triggers
-    assert "Hunter / Pre-PR Preflight" in triggers
-
-    condition = workflow["jobs"]["candidate-admission"]["if"]
-    assert "pull_request_target" in condition and "push" in condition
-
-
-def test_pending_review_authority_does_not_redraft_or_fail_candidate_controller(monkeypatch) -> None:
-    import hunter_candidate_admission as admission
-
-    pr = {"state": "open", "draft": False, "head": {"sha": HEAD}, "base": {"ref": "main"}, "node_id": "pending"}
-    monkeypatch.setattr(core, "read_mergeability", lambda *a: pr)
-    monkeypatch.setattr(core, "candidate_admission", lambda *a: ("pending", "review orchestration is in progress"))
-    converted: list[str] = []
-
-    def convert(token: str, node: str) -> bool:
-        converted.append(node)
-        return True
-
-    monkeypatch.setattr(admission, "convert_to_draft", convert)
-
-    assert admission.enforce_candidate_admission("repo", "token", PR_NUMBER) == 0
-    assert converted == []
+    assert not (ROOT / ".github/workflows/hunter-candidate-admission.yml").exists()
+    condition = workflow["jobs"]["controller"]["if"]
+    assert "pull_request_target" in condition
+    assert "hunter-trusted-preflight-upgrade.yml" in condition
+    assert "workflow_run.pull_requests[1] == null" in condition
 
 
 def test_missing_adoption_is_pending_while_exact_head_review_cycle_is_active(monkeypatch) -> None:
@@ -3805,7 +3779,7 @@ def test_governing_criteria_are_fetched_from_the_canonical_repository_not_the_fo
     pre-push must read it there too -- never from the fork the push drafts on.
     """
     monkeypatch.setattr(hunter_pre_push.review, "read_review_document", lambda: {"claims": {"issue": "442"}})
-    monkeypatch.setattr(hunter_pre_push, "_github_access_token", lambda: "token")
+    monkeypatch.setattr(validation_receipt, "github_access_token", lambda: "token")
 
     def fake_git(*args: str) -> str:
         if args == ("config", "--get", "remote.origin.url"):
@@ -3815,7 +3789,7 @@ def test_governing_criteria_are_fetched_from_the_canonical_repository_not_the_fo
         raise AssertionError(args)
 
     monkeypatch.setattr(hunter_pre_push, "_run_git", fake_git)
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     monkeypatch.setattr(
         hunter_pre_push, "_run_hgcc_contract_check", lambda _repo: type("Result", (), {"returncode": 0, "stderr": ""})()
     )
@@ -3826,7 +3800,7 @@ def test_governing_criteria_are_fetched_from_the_canonical_repository_not_the_fo
         captured["issue"] = issue
         return ("present", ("one canonical criterion",), "")
 
-    monkeypatch.setattr(hunter_pre_push.governance, "read_issue_acceptance_criteria", _criteria)
+    monkeypatch.setattr("hunter_governance_review_v2.read_issue_acceptance_criteria", _criteria)
 
     issue, criteria, reason = hunter_pre_push._governing_issue_criteria(
         _pushed_updates("refs/heads/fix/issue-442-hotfix")
@@ -3847,15 +3821,15 @@ def test_governing_issue_binding_follows_the_pushed_remote_branch_not_the_local_
     against that binding, not the local checkout a contributor happens to hold.
     """
     monkeypatch.setattr(hunter_pre_push.review, "read_review_document", lambda: {"claims": {"issue": ""}})
-    monkeypatch.setattr(hunter_pre_push, "_github_access_token", lambda: "token")
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "github_access_token", lambda: "token")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     captured: dict[str, str] = {}
 
     def _criteria(_repository: str, _token: str, issue: str) -> tuple[str, tuple[str, ...], str]:
         captured["issue"] = issue
         return ("present", (), "")
 
-    monkeypatch.setattr(hunter_pre_push.governance, "read_issue_acceptance_criteria", _criteria)
+    monkeypatch.setattr("hunter_governance_review_v2.read_issue_acceptance_criteria", _criteria)
 
     issue, criteria, reason = hunter_pre_push._governing_issue_criteria(
         _pushed_updates("refs/heads/fix/issue-442-hotfix")
@@ -3909,15 +3883,15 @@ def test_mixed_issue_push_result_is_independent_of_pushed_ref_ordering(monkeypat
 def test_single_issue_multi_ref_push_stays_valid(monkeypatch) -> None:
     """All refs binding the same Issue resolve to that single governing Issue."""
     monkeypatch.setattr(hunter_pre_push.review, "read_review_document", lambda: {"claims": {"issue": ""}})
-    monkeypatch.setattr(hunter_pre_push, "_github_access_token", lambda: "token")
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "github_access_token", lambda: "token")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     captured: dict[str, str] = {}
 
     def _criteria(_repository: str, _token: str, issue: str) -> tuple[str, tuple[str, ...], str]:
         captured["issue"] = issue
         return ("present", (), "")
 
-    monkeypatch.setattr(hunter_pre_push.governance, "read_issue_acceptance_criteria", _criteria)
+    monkeypatch.setattr("hunter_governance_review_v2.read_issue_acceptance_criteria", _criteria)
 
     issue, criteria, reason = hunter_pre_push._governing_issue_criteria(
         _pushed_updates("refs/heads/fix/issue-442-one", "refs/heads/fix/issue-442-two")
@@ -3983,7 +3957,7 @@ def test_malformed_review_evidence_does_not_block_an_ordinary_draft_push(monkeyp
         raise AssertionError(args)
 
     monkeypatch.setattr(hunter_pre_push, "_run_git", fake_git)
-    monkeypatch.setattr(hunter_pre_push, "_repository_from_remotes", lambda: "fafa33/Project-Hunter")
+    monkeypatch.setattr(validation_receipt, "repository_from_remotes", lambda *args: "fafa33/Project-Hunter")
     monkeypatch.setattr(
         hunter_pre_push, "_run_hgcc_contract_check", lambda _repo: type("Result", (), {"returncode": 0, "stderr": ""})()
     )
@@ -3994,12 +3968,9 @@ def test_malformed_review_evidence_does_not_block_an_ordinary_draft_push(monkeyp
     monkeypatch.setattr(hunter_pre_push, "_select_preflight_mode", lambda _head: hunter_pre_push.NORMAL_MODE)
     # Issue #588: these pre-push integration fixtures isolate review/ingress
     # behavior; the workflow and impact gates have dedicated regression tests.
-    monkeypatch.setattr(hunter_pre_push, "_run_workflow_trigger_contracts", lambda _head: 0)
-    monkeypatch.setattr(hunter_pre_push, "_run_mapped_regressions", lambda _head: 0)
     monkeypatch.setattr(hunter_pre_push, "_require_persistent_worktree", lambda _root: None)
     monkeypatch.setattr(hunter_pre_push, "_run_push_safety_lane", lambda: 0)
-    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda _head: 0)
-    monkeypatch.setattr(hunter_pre_push.preflight, "run_quality_gates", lambda _gates: 0)
+    monkeypatch.setattr(hunter_pre_push, "_run_preventive_obligations", lambda _head, **_kwargs: 0)
     monkeypatch.setattr(hunter_pre_push.review, "read_review_document", lambda: {"claims": []})
 
     updates = [f"refs/heads/fix/issue-442-hotfix {HEAD} refs/heads/fix/issue-442-hotfix {hunter_pre_push.ZERO_SHA}\n"]

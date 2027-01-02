@@ -1,6 +1,23 @@
+import json
+import subprocess
 from pathlib import Path
 
 import pytest
+from test_issue_agent_knowledge import (
+    KEY,
+    REVIEWERS,
+    TRUST,
+    ingest_with_receipt,
+    knowledge,
+    receipt_observation,
+    recorded_by,
+    state,
+    trusted,
+    write,
+)
+from test_issue_agent_knowledge import (
+    store as store,
+)
 
 WORKFLOW_PATH = Path(".github/workflows/hunter-knowledge-learning.yml")
 COLLECTOR = Path("scripts/hunter_collect_learning_observations.py").read_text()
@@ -72,8 +89,10 @@ def test_learning_workflow_never_uses_pull_request_target():
     assert "pull_request_target:" not in text
     assert "pull_request:\n" not in text
     assert "pull_request_review:" not in text
-    assert "schedule:" in text
-    assert "pull_request_review_comment:" not in text
+    assert "schedule:" not in text
+    assert "pull_request_review_comment:" in text
+    assert "types: [created, edited, deleted]" in text
+    assert "github.event.sender.id == github.event.repository.owner.id" in text
 
 
 def test_bootstrap_never_executes_candidate_learning_code():
@@ -178,8 +197,18 @@ def test_automatic_canonicalization_uses_existing_local_git_push_without_token_w
     assert "pip install --only-binary" in text
     assert "--no-binary cryptography" in text  # cryptography 50 has no Intel macOS wheel
     assert "steps.engine.outputs.available == 'true'" in text
-    assert 'HEAD_SHA="$(gh pr view' in text
-    assert "runs-on: [self-hosted, macOS]" in text
+    import yaml
+
+    workflow = yaml.safe_load(text)
+    assert workflow["permissions"] == {"contents": "read", "pull-requests": "read"}
+    job = workflow["jobs"]["canonicalize"]
+    assert job["runs-on"] == ["self-hosted", "macOS", "hunter-reviewer"]
+    assert "permissions" not in job
+    steps = job["steps"]
+    identity = next(step["run"] for step in steps if "--json headRefOid,baseRefOid" in step.get("run", ""))
+    assert 'read -r HEAD_SHA BASE_SHA <<< "$identity"' in identity
+    assert '[[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]' in identity
+    assert sum("gh pr view" in step.get("run", "") for step in steps) == 1
     assert "contents: read" in text
     assert "pull-requests: read" in text
     assert "contents: write" not in text
@@ -192,8 +221,21 @@ def test_automatic_canonicalization_uses_existing_local_git_push_without_token_w
     assert "workflow_dispatch:" in text
     assert "path: reviewed-pr" in text
     assert "HUNTER_REGRESSION_ROOT: ${{ github.workspace }}/reviewed-pr" in text
-    assert "git@github.com:${REPOSITORY}.git" in text
-    assert "core.hooksPath .githooks" in text
+    reader = next(step for step in steps if step["name"] == "Plan canonical knowledge with read-only authority")
+    assert reader["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert reader["env"]["GIT_CONFIG_VALUE_0"] == ""
+    assert reader["env"]["GIT_CONFIG_VALUE_3"] == "never"
+    assert 'test "$(git remote get-url origin)" = "https://github.com/${REPOSITORY}"' in reader["run"]
+    assert "--repo origin --read-only --handoff" in reader["run"]
+    assert "GIT_CONFIG_KEY_4=protocol.https.allow" in reader["run"]
+    assert all(
+        step["with"]["persist-credentials"] is False
+        for step in steps
+        if step.get("uses", "").startswith("actions/checkout@")
+    )
+    for forbidden in ("git@github.com:", "core.hooksPath", "git push", "hunter_push.py", "gh pr create", "secrets."):
+        assert forbidden not in text
+    assert "hunter-canonicalization-handoff.json" in text
     assert "gh pr merge" not in text
     assert "refs/heads/main" not in text
 
@@ -216,6 +258,14 @@ def test_structured_owner_disposition_requires_replayable_evidence():
         "DFF-008",
         ["tests/test_hunter_knowledge_learning_workflow.py::test_collector_does_not_invent_defect_classification"],
     )
+    from hunter.automation import issue_agent_control as control
+    from hunter.evidence_intelligence import knowledge_extraction_authority as extraction
+
+    assert control.owner_test_selectors is extraction.owner_test_selectors
+    prefix = "confirmed and fixed 0123456789abcdef0123456789abcdef01234567: Required [family:DFF-008] "
+    excess = " ".join(f"[test:tests/test_a.py::test_{i}]" for i in range(65))
+    assert extraction.structured_owner_disposition(prefix + excess) is None
+    assert extraction.owner_test_selectors("[test:" + "a::" * 30_000) == ()
 
 
 def test_collector_rejects_untrusted_reviewer_and_keeps_trusted_history(monkeypatch):
@@ -667,9 +717,12 @@ def test_scheduled_learning_rotates_over_paginated_open_pr_set():
     from pathlib import Path
 
     workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/hunter-knowledge-learning.yml").read_text()
-    assert 'gh api --paginate "repos/${REPOSITORY}/pulls?state=open&base=main&per_page=100"' in workflow
-    assert "gh pr list --repo" not in workflow
-    assert "hour % ${#open_prs[@]}" in workflow
+    # The approved native owner-event route supersedes the broad periodic rotation.
+    assert "pull_request_review_comment:" in workflow and "schedule:" not in workflow
+    assert "pulls?state=open" not in workflow
+    assert "github.event.sender.id == github.event.repository.owner.id" in workflow
+    assert "gh pr view" in workflow and "headRefOid,baseRefOid,state" in workflow
+    assert '[[ "$identity" == "$EVENT_HEAD $EVENT_BASE OPEN" ]]' in workflow
 
 
 def test_authenticated_copilot_inline_finding_is_collected_without_review_authority(monkeypatch):
@@ -743,16 +796,7 @@ def test_knowledge_producer_publishes_the_authenticated_readiness_handoff():
     assert publish["with"]["if-no-files-found"] == "error"
 
 
-@pytest.mark.parametrize(
-    ("replay", "pr", "event", "permitted"),
-    [
-        ("true", "", "workflow_dispatch", True),
-        ("true", "579", "workflow_dispatch", False),
-        ("true", "", "schedule", False),
-        ("false", "737", "workflow_dispatch", False),
-    ],
-)
-def test_pr737_dispatch_cannot_select_other_historical_scopes(tmp_path, replay, pr, event, permitted):
+def _run_knowledge_dispatch_shell(tmp_path, replay, pr, event, head="", base="", exit_code=0):
     import os
     import subprocess
 
@@ -763,7 +807,7 @@ def test_pr737_dispatch_cannot_select_other_historical_scopes(tmp_path, replay, 
     script = next(step["run"] for step in steps if "BACKFILL_PR" in step.get("env", {}))
     # Execute the actual dispatch shell, replacing only the external Python process.
     executable = tmp_path / "python"
-    executable.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n')
+    executable.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\nexit "$EXIT_CODE"\n')
     executable.chmod(0o755)
     calls = tmp_path / "calls"
     result = subprocess.run(
@@ -772,12 +816,30 @@ def test_pr737_dispatch_cannot_select_other_historical_scopes(tmp_path, replay, 
             **os.environ,
             "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
             "CALLS": str(calls),
+            "EXIT_CODE": str(exit_code),
             "BACKFILL_PR": pr,
             "REPLAY_PR737": replay,
             "GITHUB_EVENT_NAME": event,
+            "EXPECTED_HEAD": head,
+            "EXPECTED_BASE": base,
+            "GITHUB_SHA": "b" * 40,
         },
         capture_output=True,
     )
+    return result, calls
+
+
+@pytest.mark.parametrize(
+    ("replay", "pr", "event", "permitted"),
+    [
+        ("true", "", "workflow_dispatch", True),
+        ("true", "579", "workflow_dispatch", False),
+        ("true", "", "schedule", False),
+        ("false", "737", "workflow_dispatch", False),
+    ],
+)
+def test_pr737_dispatch_cannot_select_other_historical_scopes(tmp_path, replay, pr, event, permitted):
+    result, calls = _run_knowledge_dispatch_shell(tmp_path, replay, pr, event)
     assert (result.returncode == 0) is permitted
     if permitted:
         assert calls.read_text().splitlines() == [
@@ -785,6 +847,305 @@ def test_pr737_dispatch_cannot_select_other_historical_scopes(tmp_path, replay, 
         ]
     else:
         assert not calls.exists()
+
+
+@pytest.mark.parametrize("eligible", [True, False])
+def test_a2_native_knowledge_handoff_preserves_exact_target_or_explicit_pending(tmp_path, eligible):
+    import json
+    import os
+    import subprocess
+
+    import yaml
+
+    doc = yaml.safe_load(Path(".github/workflows/hunter-issue-agent-knowledge.yml").read_text())
+    step = next(s for s in doc["jobs"]["knowledge-ingest"]["steps"] if s.get("id") == "handoff")
+    target = {"pr": 561, "head": "a" * 40, "base": "b" * 40}
+    out = tmp_path / "output"
+    out.touch()
+    result = subprocess.run(
+        ["bash", "-e", "-c", step["run"]],
+        env={
+            **os.environ,
+            "RUNNER_TEMP": str(tmp_path),
+            "GITHUB_OUTPUT": str(out),
+            "GITHUB_REPOSITORY": "fafa33/Project-Hunter",
+            "GITHUB_RUN_ID": "900",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_SHA": "c" * 40,
+            "AFFECTED_PR_NUMBERS": "561" if eligible else "",
+            "NATIVE_TARGET": json.dumps(target),
+        },
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    handoff = json.loads((tmp_path / "hunter-readiness-handoff" / "readiness-handoff.json").read_text())
+    assert handoff["target"] == target
+    assert handoff["pr_numbers"] == ([561] if eligible else [])
+    assert "handoff_ready=true" in out.read_text()
+
+
+def _assert_pr788_receipt_promotes(store: state.GitLedgerStore, comment: int, path: str, selector: str) -> None:
+    from hunter_issue_agent_lifecycle import _registry_applicability
+
+    head = "b885e3ff5fd77592a378402e86db783b6ddbc6b9"
+    event = receipt_observation(
+        comment,
+        family="DFF-075",
+        path=path,
+        receipt_affected_path=path,
+        receipt_fix_reference=head,
+        receipt_regression_evidence=[f"tests/test_discovery_identity_handoff.py::{selector}"],
+    )
+    view, _, _ = ingest_with_receipt(store, event, exact_head=head)
+    identity = knowledge.finding_id(1, 561, comment)
+    assert view.findings[identity].receipt["outcome"] == "pending-adjudication"
+    writes, refusals = knowledge.receipt_writes(
+        view,
+        [event],
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=_registry_applicability(Path(__file__).resolve().parents[1]),
+        exact_head=head,
+    )
+    assert not refusals
+    _, view, _ = write(store, *writes, by={**recorded_by(), "role": "knowledge-ingest"})
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head=head) is not None
+    assert view.findings[identity].receipt["family_id"] == "DFF-075"
+    assert view.findings[identity].proven is None
+
+    current_head = "265b49d0683f5bfe9cc4ab189a0ef55a0b082d5b"
+    promotion = knowledge.verified_manual_adoption_at_head(view, identity, exact_head=head)
+    writes, refusals = knowledge.receipt_writes(
+        view,
+        [{**event, "receipt_fix_reference": current_head}],
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=_registry_applicability(Path(__file__).resolve().parents[1]),
+        exact_head=current_head,
+    )
+    assert not refusals
+    assert len(writes) == 1
+    assert writes[0].kind == "knowledge_receipt_superseded"
+    assert writes[0].evidence["previous_receipt_sha256"] == promotion
+    _, view, _ = write(store, *writes, by={**recorded_by(), "role": "knowledge-ingest"})
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head=head) is None
+    assert knowledge.verified_manual_adoption_at_head(view, identity, exact_head=current_head)
+
+
+def test_pr788_engine_receipt_promotes_for_trusted_family(store: state.GitLedgerStore) -> None:
+    _assert_pr788_receipt_promotes(
+        store, 4738983588, "src/hunter/discovery/engine.py", "test_bounded_rediscovery_preserves_accepted_lifecycle"
+    )
+
+
+def test_pr788_provider_receipt_promotes_for_trusted_family(store: state.GitLedgerStore) -> None:
+    _assert_pr788_receipt_promotes(
+        store, 4738983595, "src/hunter/discovery/providers.py", "test_paginated_source_refresh_preserves_identity"
+    )
+
+
+def _fixture_registry_commit(tmp_path: Path) -> tuple[Path, str]:
+    repo = tmp_path / "trusted-registry"
+    repo.mkdir()
+    registry = repo / "docs" / "DEFECT_REGISTRY.json"
+    registry.parent.mkdir()
+    registry.write_bytes(Path("docs/DEFECT_REGISTRY.json").read_bytes())
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "add", "docs/DEFECT_REGISTRY.json"], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "commit",
+            "-qm",
+            "test fixture registry",
+        ],
+        check=True,
+    )
+    return registry, subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+
+
+def test_dff099_v2_scoped_signed_receipt_requires_verified_registry_and_explicit_emitter(
+    store: state.GitLedgerStore,
+    tmp_path: Path,
+) -> None:
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+
+    raw = scoped_dff099_observation()
+    registry, writer_head = _fixture_registry_commit(tmp_path)
+    _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
+
+    def applies(family: str, path: str) -> bool:
+        return family == "DFF-099" and path == raw["path"]
+
+    ingestion, refused = knowledge.ingestion_writes(
+        view, [raw], repository_id=1, trusted_reviewers=REVIEWERS, applicability=applies
+    )
+    assert not refused
+    receipts, refused = knowledge.receipt_writes(
+        view,
+        [raw],
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=applies,
+        exact_head=raw["reviewed_head_sha"],
+        scoped_registry=registry,
+        repository="fafa33/Project-Hunter",
+        owner_login="fafa33",
+    )
+    assert not refused
+    receipt = next(w for w in receipts if w.kind == "knowledge_receipt")
+    assert receipt.evidence["adjudication"]["source"] == raw["owner_adjudication"]
+    assert receipt.evidence["adjudication"]["scoped_clause"]["canonical_clause"].startswith("Endpoint identity")
+    # Default production append has no v2 authorization and must not mutate on this refusal.
+    with pytest.raises(state.LedgerCorruptError, match="v2"):
+        write(store, *ingestion, *receipts, by={**recorded_by(), "role": "knowledge-ingest"})
+    assert store.ref_head(knowledge.KNOWLEDGE_LEDGER_REF) is None
+    head, view, written = knowledge.append(
+        store,
+        [*ingestion, *receipts],
+        trust=TRUST,
+        provenance=trusted,
+        signing_key=KEY,
+        recorded_by={**recorded_by(), "role": "knowledge-ingest", "head_sha": writer_head},
+        recorded_at="2026-10-04T12:00:00Z",
+        v2_registry=registry,
+        repository="fafa33/Project-Hunter",
+        owner_login="fafa33",
+    )
+    assert head and written >= 2
+    _, restored = knowledge.read(store, trust=TRUST, provenance=trusted)
+    identity = knowledge.finding_id(1, 861, 5057007273)
+    logical = restored.findings[identity].receipt
+    assert logical is not None and logical["adjudication"] == receipt.evidence["adjudication"]
+    assert restored.findings[identity].receipt_digest == state.sha256_hex(state.canonical_json(dict(receipt.evidence)))
+    assert (
+        knowledge.verified_manual_adoption_at_head(restored, identity, exact_head=raw["source_event_head_sha"]) is None
+    )
+    # Historical scoped learning does not grant live manual resolution to a consumer
+    # that has not independently authenticated the current exact owner reply.
+    assert knowledge.verified_manual_adoption_at_head(restored, identity, exact_head=raw["reviewed_head_sha"]) is None
+    assert (
+        knowledge.verified_manual_adoption_at_head(
+            restored, identity, exact_head=raw["reviewed_head_sha"], owner_adjudication=raw["owner_adjudication"]
+        )
+        == restored.findings[identity].receipt_digest
+    )
+    assert (
+        knowledge.receipt_verdict(
+            restored,
+            [raw],
+            repository_id=1,
+            trusted_reviewers=REVIEWERS,
+            exact_head=raw["reviewed_head_sha"],
+            pull_request_number=861,
+        )[0]
+        == "success"
+    )
+    assert (
+        knowledge.receipt_verdict(
+            restored,
+            [],
+            repository_id=1,
+            trusted_reviewers=REVIEWERS,
+            exact_head=raw["reviewed_head_sha"],
+            pull_request_number=861,
+        )[0]
+        == "failure"
+    )
+    downgraded = dict(raw)
+    downgraded.pop("owner_adjudication")
+    assert (
+        knowledge.receipt_verdict(
+            restored,
+            [downgraded],
+            repository_id=1,
+            trusted_reviewers=REVIEWERS,
+            exact_head=raw["reviewed_head_sha"],
+            pull_request_number=861,
+        )[0]
+        == "failure"
+    )
+
+    # Re-sign a malicious wire fixture after changing the registry bytes and
+    # recomputing its manifest. The Reader must independently reject the
+    # native object proof, before folding the receipt.
+    prefix = knowledge.KnowledgeView(repository_id=1)
+    captured = []
+
+    def capture(record_bytes, load):
+        record = json.loads(record_bytes)
+        attachments = load(knowledge._attachment_layout(record))
+        if record["kind"] == "knowledge_receipt":
+            captured.append((record, attachments))
+        elif not captured:
+            knowledge.apply(prefix, record, trust=TRUST, provenance=trusted, attachments=attachments)
+
+    store.read_knowledge_files(capture)
+    record, attachments = captured[0]
+    witness_bytes = knowledge._hydrate_manifest("registry", record["evidence"]["registry_witness"], attachments)
+    witness = json.loads(witness_bytes)
+    witness["registry"] = witness["registry"].replace("DFF-099", "DFF-098", 1)
+    manifest, replacement = knowledge._pack_manifest("registry", state.canonical_json(witness))
+    record["evidence"]["registry_witness"] = manifest
+    attachments = {k: v for k, v in attachments.items() if not k.startswith("registry-")}
+    attachments.update(replacement)
+    forged_record = state.sign_record(record, KEY, domain=knowledge.KNOWLEDGE_LEDGER_DOMAIN)
+    with pytest.raises(state.LedgerCorruptError, match="registry blob digest mismatch"):
+        knowledge.apply(prefix, forged_record, trust=TRUST, provenance=trusted, attachments=attachments)
+    assert prefix.findings[identity].receipt is None
+
+
+def test_v2_emitter_rejects_registry_not_bound_to_authenticated_writer_head(store: state.GitLedgerStore) -> None:
+    from test_incremental_knowledge_learning import scoped_dff099_observation
+
+    raw = scoped_dff099_observation()
+    registry = Path("docs/DEFECT_REGISTRY.json")
+    _, view = knowledge.read(store, trust=TRUST, provenance=trusted)
+
+    def applies(family: str, path: str) -> bool:
+        return family == "DFF-099" and path == raw["path"]
+
+    ingestion, _ = knowledge.ingestion_writes(
+        view, [raw], repository_id=1, trusted_reviewers=REVIEWERS, applicability=applies
+    )
+    receipts, refused = knowledge.receipt_writes(
+        view,
+        [raw],
+        repository_id=1,
+        trusted_reviewers=REVIEWERS,
+        applicability=applies,
+        exact_head=raw["reviewed_head_sha"],
+        scoped_registry=registry,
+        repository="fafa33/Project-Hunter",
+        owner_login="fafa33",
+    )
+    assert not refused
+    # The fixture HEAD does not identify a Git commit containing the supplied registry.
+    with pytest.raises(state.LedgerCorruptError, match="registry.*head|registry.*commit"):
+        knowledge.append(
+            store,
+            [*ingestion, *receipts],
+            trust=TRUST,
+            provenance=trusted,
+            signing_key=KEY,
+            recorded_by={**recorded_by(), "role": "knowledge-ingest"},
+            recorded_at="2026-10-04T12:00:00Z",
+            v2_registry=registry,
+            repository="fafa33/Project-Hunter",
+            owner_login="fafa33",
+        )
+    assert store.ref_head(knowledge.KNOWLEDGE_LEDGER_REF) is None
 
 
 @pytest.mark.parametrize(
@@ -799,30 +1160,7 @@ def test_pr737_dispatch_cannot_select_other_historical_scopes(tmp_path, replay, 
     ],
 )
 def test_bootstrap_exact_receipt_dispatch_never_falls_back_to_inventory(tmp_path, pr, head, base, event, expected):
-    import os
-    import subprocess
-    from pathlib import Path
-
-    import yaml
-
-    content = yaml.safe_load(Path(".github/workflows/hunter-issue-agent-knowledge.yml").read_text())
-    script = next(step["run"] for step in content["jobs"]["knowledge-ingest"]["steps"] if step.get("id") == "ingest")
-    executable = tmp_path / "python"
-    executable.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALLS"\n')
-    executable.chmod(0o755)
-    calls = tmp_path / "calls"
-    env = {
-        **os.environ,
-        "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
-        "CALLS": str(calls),
-        "BACKFILL_PR": pr,
-        "EXPECTED_HEAD": head,
-        "EXPECTED_BASE": base,
-        "GITHUB_EVENT_NAME": event,
-        "GITHUB_SHA": "b" * 40,
-        "REPLAY_PR737": "false",
-    }
-    result = subprocess.run(["bash", "-e", "-c", script], env=env, capture_output=True)
+    result, calls = _run_knowledge_dispatch_shell(tmp_path, "false", pr, event, head, base)
     assert (result.returncode == 0) is expected
     if expected:
         assert calls.read_text().splitlines() == [
@@ -830,3 +1168,11 @@ def test_bootstrap_exact_receipt_dispatch_never_falls_back_to_inventory(tmp_path
         ]
     else:
         assert not calls.exists()
+
+
+def test_bootstrap_exact_receipt_dispatch_propagates_refusal(tmp_path):
+    result, calls = _run_knowledge_dispatch_shell(
+        tmp_path, "false", "863", "workflow_dispatch", "a" * 40, "b" * 40, exit_code=2
+    )
+    assert result.returncode == 2
+    assert len(calls.read_text().splitlines()) == 1

@@ -97,7 +97,27 @@ def dependencies(
         monkeypatch.setattr(source_handling_provenance, "_production_view", None)
         return provisioner.provision_issue_authority(provisioner.ProvisionerConfiguration.from_environment(), signed)
 
+    from datetime import UTC, datetime, timedelta
+
+    from hunter.evidence_intelligence.smart_prompt_routing import VerifiedRuntimeCapacity, runtime_invocation_digest
+
+    now = datetime.now(UTC)
+    fixture_capacity = VerifiedRuntimeCapacity(
+        model_identity="fixture-model@version",
+        runtime_identity="fixture-runtime@version",
+        tokenizer_identity="fixture-tokenizer@version",
+        context_tokens=100_000,
+        effective_context_tokens=95_000,
+        overhead_tokens=10_000,
+        response_tokens=20_000,
+        tokens_per_utf8_byte_upper_bound=1,
+        evidence_sha256="1" * 64,
+        invocation_sha256=runtime_invocation_digest(("fixture-runtime", "--model", "fixture-model")),
+        observed_at=(now - timedelta(hours=1)).isoformat(),
+        valid_until=(now + timedelta(hours=1)).isoformat(),
+    )
     options: dict[str, Any] = dict(
+        runtime_capacity=fixture_capacity,
         repository=REPOSITORY,
         repository_id=1,
         owner_login=OWNER,
@@ -531,3 +551,606 @@ def test_prepare_missing_configured_checkout_registry_fails_closed(
     deps = dependencies(world, monkeypatch, repository_checkout=checkout)
     with pytest.raises(authorize.AuthorizeRefused, match="EngineeringContextAuthorityError/DEFECT_REGISTRY_INVALID"):
         run_prepare(world, monkeypatch, "missing-registry", deps=deps)
+
+
+@pytest.mark.parametrize("runtime_bound", [False, True])
+def test_c1_related_contract_real_authorizer_and_signed_adaptive_ledger(world, monkeypatch, tmp_path, runtime_bound):
+    import hashlib
+
+    from preventive_test_support import _family
+
+    bootstrap_ledger(world)
+    paths = ["docs/c1_first.md", "docs/c1_second.md"]
+    checkout = tmp_path / "trusted-c1"
+    registry = checkout / "docs/DEFECT_REGISTRY.json"
+    registry.parent.mkdir(parents=True)
+    families = [
+        _family("DFF-C1-A", paths[0], invariant="a" * 16500),
+        _family("DFF-C1-B", paths[1], invariant="ب" * 8000),
+    ]
+    registry.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "families": families,
+                "preventive_obligations": [
+                    {
+                        "id": "PO-C1-A",
+                        "families": ["DFF-C1-A"],
+                        "changed_paths": [paths[0]],
+                        "selectors": ["tests/test_a.py::test_a"],
+                    },
+                    {
+                        "id": "PO-C1-B",
+                        "families": ["DFF-C1-B"],
+                        "changed_paths": [paths[1]],
+                        "selectors": ["tests/test_b.py::test_b"],
+                    },
+                ],
+            }
+        )
+    )
+    scope = {
+        "branch_pattern": "issue-*",
+        "base_ref": "main",
+        "base_sha": "a" * 40,
+        "allowed_paths": paths,
+        "prohibited_paths": [],
+    }
+    chunks = [
+        ("## Mission\nExact current task.\n## Acceptance Criteria\n- Preserve every rule.\n", "REQUIRED"),
+        ("## Required implementation\nCorrect the first file to preserve its mandatory rule.\n", "REQUIRED"),
+        ("## Historical source\n" + "x" * 45380 + "\n", "HISTORY"),
+        ("<!-- hunter-task-scope-v1\n" + json.dumps(scope) + "\n-->\n", "SCOPE"),
+    ]
+    source = "".join(text for text, _ in chunks)
+    cursor = 0
+    ranges = []
+    for text, kind in chunks:
+        raw = text.encode()
+        ranges.append(
+            {
+                "start": cursor,
+                "end": cursor + len(raw),
+                "kind": kind,
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "reason": "owner fixture classification",
+            }
+        )
+        if text.startswith("## Required implementation"):
+            ranges[-1]["paths"] = [paths[0]]
+            ranges[-1]["reason"] = "Fix the first file to uphold its mandatory invariant; the second remains read-only."
+        cursor += len(raw)
+    contract = json.dumps(
+        {
+            "schema_version": "hunter-execution-contract-v1",
+            "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+            "ranges": ranges,
+            "objective": "Execute only the first scoped work path and read-only evaluate the inherited second path.",
+            "editable_paths": [paths[0]],
+        },
+        ensure_ascii=False,
+    )
+    ref = {
+        "schema_version": "hunter-execution-contract-ref-v1",
+        "comment_id": 9001,
+        "owner_id": 123,
+        "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
+        "contract_sha256": hashlib.sha256(contract.encode()).hexdigest(),
+    }
+    body = source + "<!-- hunter-execution-contract-ref-v1\n" + json.dumps(ref) + "\n-->"
+    event = {
+        "action": "labeled",
+        "repository": {"full_name": REPOSITORY},
+        "sender": {"login": OWNER},
+        "label": {"name": ISSUE_AGENT_AUTHORIZATION_LABEL},
+        "issue": {
+            "number": 520,
+            "state": "open",
+            "html_url": f"https://github.com/{REPOSITORY}/issues/520",
+            "title": "C1 related owner fixture",
+            "body": body,
+            "updated_at": UPDATED_AT,
+        },
+    }
+    signed = trigger.sign_authorization(
+        trigger.authorize_event(
+            event,
+            expected_repository=REPOSITORY,
+            owner_login=OWNER,
+            authorization_label=ISSUE_AGENT_AUTHORIZATION_LABEL,
+        ),
+        signing_key=ISSUER_KEY,
+    )
+    comment = {
+        "id": 9001,
+        "issue_url": f"https://api.github.com/repos/{REPOSITORY}/issues/520",
+        "user": {"login": OWNER, "id": 123},
+        "body": contract,
+    }
+    reads = []
+
+    def read_comment(comment_id):
+        reads.append(comment_id)
+        return comment
+
+    from datetime import UTC, datetime, timedelta
+
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        VerifiedRuntimeCapacity,
+        runtime_engineering_profile,
+        runtime_invocation_digest,
+    )
+
+    capacity = None
+    if runtime_bound:
+        now = datetime.now(UTC)
+        # Synthetic, explicitly injected verified-runtime fixture, not a model/provider claim.
+        capacity = VerifiedRuntimeCapacity(
+            model_identity="model@version",
+            runtime_identity="runtime@version",
+            tokenizer_identity="tokenizer@version",
+            context_tokens=100_000,
+            effective_context_tokens=95_000,
+            overhead_tokens=10_000,
+            response_tokens=20_000,
+            tokens_per_utf8_byte_upper_bound=1,
+            evidence_sha256="1" * 64,
+            invocation_sha256=runtime_invocation_digest(("fixture-runtime", "--model", "fixture-model")),
+            observed_at=(now - timedelta(minutes=5)).isoformat(),
+            valid_until=(now + timedelta(minutes=5)).isoformat(),
+        )
+    deps = dependencies(
+        world,
+        monkeypatch,
+        repository_checkout=checkout,
+        execution_contract_comment=read_comment,
+        runtime_capacity=capacity,
+    )
+    if not runtime_bound:
+        # Even a separately signed owner proposal inside TaskScope cannot create
+        # an editable path without a positive REQUIRED-range necessity binding.
+        # The real Authorizer must refuse before an authorization is committed.
+        bad_contract = json.dumps({**json.loads(contract), "editable_paths": paths}, ensure_ascii=False)
+        bad_ref = {**ref, "contract_sha256": hashlib.sha256(bad_contract.encode()).hexdigest()}
+        bad_body = source + "<!-- hunter-execution-contract-ref-v1\n" + json.dumps(bad_ref) + "\n-->"
+        bad_event = {**event, "issue": {**event["issue"], "body": bad_body}}
+        bad_signed = trigger.sign_authorization(
+            trigger.authorize_event(
+                bad_event,
+                expected_repository=REPOSITORY,
+                owner_login=OWNER,
+                authorization_label=ISSUE_AGENT_AUTHORIZATION_LABEL,
+            ),
+            signing_key=ISSUER_KEY,
+        )
+        comment["body"] = bad_contract
+        before = heads(world)
+        with pytest.raises(authorize.AuthorizeRefused, match="COMPILATION_REFUSED"):
+            run_prepare(world, monkeypatch, "c1-necessity-refused", doc=bad_signed.to_json().encode(), deps=deps)
+        assert heads(world) == before
+        assert reads == [9001]
+        reads.clear()
+        comment["body"] = contract
+    (prepared, sealed), _ = run_prepare(world, monkeypatch, "c1-related", doc=signed.to_json().encode(), deps=deps)
+    assert reads == [9001]
+    bundle = json.loads(
+        transport.open_sealed(
+            sealed, recipient=RECIPIENT, expected=transport.TransportBinding(**prepared.handoff_binding)
+        )
+    )
+    assert bundle["schema_version"] == "hunter-issue-agent-handoff-bundle-v2"
+    assert bundle["manifest"]["editable_paths"] == [paths[0]]
+    assert all(u["prompt"] for u in bundle["units"])
+    if capacity is None:
+        assert "runtime_capacity" not in bundle["manifest"]
+        assert bundle["manifest"]["schema_version"] == "hunter-adaptive-prompt-plan-v2"
+        assert len(bundle["units"]) > 1
+        assert prepared.unsigned_authorized["lineage"]["adaptive_execution"] == "staged-v1"
+    else:
+        assert bundle["manifest"]["runtime_capacity"] == capacity.document()
+        assert bundle["manifest"]["schema_version"] == "hunter-adaptive-prompt-plan-v3"
+        assert bundle["manifest"]["available_input_bytes"] == capacity.maximum_prompt_bytes
+        assert len(bundle["units"]) == 1 and len(bundle["units"][0]["prompt"].encode()) > 28672
+    from hunter.automation.n8n_handoff import PromptAutomationEnvelopeHandoff
+
+    envelope = PromptAutomationEnvelopeHandoff.from_json(bundle["units"][0]["handoff_document"]).to_envelope()
+    envelope.verify_issuer_signature(deps.prompt_verifier)
+    from hunter.evidence_intelligence.smart_prompt_routing import validate_adaptive_manifest
+
+    exact_scope = authorize.SignedIssueAgentAuthorization.from_json(signed.to_json()).implementation_scope
+    if capacity is not None:
+        assert envelope.profile_identity == runtime_engineering_profile(capacity).profile_identity
+        missing = dict(bundle["manifest"])
+        missing.pop("runtime_capacity")
+        with pytest.raises(PromptTaskAuthorityError):
+            validate_adaptive_manifest(missing, exact_scope)
+        malformed = {**bundle["manifest"], "runtime_capacity": {**capacity.document(), "overhead_tokens": -1}}
+        with pytest.raises(PromptTaskAuthorityError):
+            validate_adaptive_manifest(malformed, exact_scope)
+    else:
+        validate_adaptive_manifest(bundle["manifest"], exact_scope)
+    assert sorted(p for u in bundle["manifest"]["units"] for p in u["paths"]) == paths
+    assert [p for u in bundle["manifest"]["units"] for p in u["write_paths"]] == [paths[0]]
+    lineage = prepared.unsigned_authorized["lineage"]
+    assert lineage["adaptive_unit_count"] == len(bundle["units"]) and "adaptive_plan" not in lineage
+    head = authorize.commit(
+        prepared,
+        uploaded=uploaded(prepared),
+        dependencies=deps,
+        context=context(),
+        state_store=store(world, "c1-related-commit"),
+        source_handling_store=store(world, "c1-related-sh"),
+    )
+    assert head and heads(world)[0] == head
+
+
+def test_532_direct_authorizer_binds_verified_runtime_and_rejects_expired(world, monkeypatch):
+    from dataclasses import replace
+    from datetime import UTC, datetime, timedelta
+
+    from hunter.automation.n8n_handoff import PromptAutomationEnvelopeHandoff
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        VerifiedRuntimeCapacity,
+        runtime_engineering_profile,
+        runtime_invocation_digest,
+    )
+
+    bootstrap_ledger(world)
+    now = datetime.now(UTC)
+    capacity = VerifiedRuntimeCapacity(
+        model_identity="model@version",
+        runtime_identity="runtime@version",
+        tokenizer_identity="tokenizer@version",
+        context_tokens=100_000,
+        effective_context_tokens=95_000,
+        overhead_tokens=10_000,
+        response_tokens=20_000,
+        tokens_per_utf8_byte_upper_bound=1,
+        evidence_sha256="1" * 64,
+        invocation_sha256=runtime_invocation_digest(("fixture-runtime", "--model", "fixture-model")),
+        observed_at=(now - timedelta(minutes=5)).isoformat(),
+        valid_until=(now + timedelta(minutes=5)).isoformat(),
+    )
+    expired = replace(capacity, valid_until=(now - timedelta(minutes=1)).isoformat())
+    with pytest.raises(authorize.AuthorizeRefused) as refused:
+        run_prepare(
+            world, monkeypatch, "expired-runtime", deps=dependencies(world, monkeypatch, runtime_capacity=expired)
+        )
+    assert refused.value.code == "COMPILATION_REFUSED"
+    assert heads(world)[0] is None
+    deps = dependencies(world, monkeypatch, runtime_capacity=capacity)
+    (prepared, sealed), _ = run_prepare(world, monkeypatch, "runtime-bound", deps=deps)
+    bundle = json.loads(
+        transport.open_sealed(
+            sealed, recipient=RECIPIENT, expected=transport.TransportBinding(**prepared.handoff_binding)
+        )
+    )
+    assert bundle["runtime_capacity"] == capacity.document()
+    envelope = PromptAutomationEnvelopeHandoff.from_json(bundle["handoff_document"]).to_envelope()
+    envelope.verify_issuer_signature(deps.prompt_verifier)
+    assert envelope.profile_identity == runtime_engineering_profile(capacity).profile_identity
+    assert prepared.unsigned_authorized["lineage"]["handoff_sha256"] == state.sha256_hex(state.canonical_json(bundle))
+
+
+def test_532_staged_execution_recovers_signed_prefix_and_validates_actual_chain(world, monkeypatch, tmp_path):
+    """Real issuer/compiler/ledger/transport/Git; only the provider and hosted observations are fixtures."""
+    import os
+    import subprocess
+    from types import SimpleNamespace
+
+    from preventive_test_support import _family
+
+    from hunter.automation import issue_agent_control as control
+    from hunter.automation import issue_agent_replacement_executor as core
+    from hunter.automation import issue_agent_roles as roles
+    from hunter.automation.issue_agent_mac_fallback import MacCodexIsolation
+
+    def git(cwd, *args):
+        return subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            check=True,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"},
+        ).stdout.strip()
+
+    remote = tmp_path / "source.git"
+    git(tmp_path, "init", "--bare", "--initial-branch=main", str(remote))
+    seed = tmp_path / "seed"
+    git(tmp_path, "init", "--initial-branch=main", str(seed))
+    (seed / "README.md").write_text("base\n")
+    git(seed, "add", "README.md")
+    git(
+        seed,
+        "-c",
+        "user.name=fixture",
+        "-c",
+        "user.email=fixture@example.test",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-m",
+        "base",
+    )
+    git(seed, "push", str(remote), "HEAD:refs/heads/main")
+    base = git(seed, "rev-parse", "HEAD")
+    paths = ["docs/stage-first.md", "docs/stage-second.md"]
+    control_checkout = tmp_path / "control"
+    registry = control_checkout / "docs" / "DEFECT_REGISTRY.json"
+    registry.parent.mkdir(parents=True)
+    families = [_family(f"DFF-STAGE-{i}", path, invariant=chr(97 + i) * 17500) for i, path in enumerate(paths)]
+    registry.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "families": families,
+                "preventive_obligations": [
+                    {
+                        "id": f"PO-STAGE-{i}",
+                        "families": [family["id"]],
+                        "changed_paths": [path],
+                        "selectors": [f"tests/test_{i}.py::test_required"],
+                    }
+                    for i, (path, family) in enumerate(zip(paths, families, strict=True))
+                ],
+            }
+        )
+    )
+    task_scope = {
+        "branch_pattern": "issue-*",
+        "base_ref": "main",
+        "base_sha": base,
+        "allowed_paths": paths,
+        "prohibited_paths": [],
+    }
+    body = "Execute both scoped independent stages.\n<!-- hunter-task-scope-v1\n" + json.dumps(task_scope) + "\n-->\n"
+    event = {
+        "action": "labeled",
+        "repository": {"full_name": REPOSITORY},
+        "sender": {"login": OWNER},
+        "label": {"name": ISSUE_AGENT_AUTHORIZATION_LABEL},
+        "issue": {
+            "number": 520,
+            "state": "open",
+            "html_url": f"https://github.com/{REPOSITORY}/issues/520",
+            "title": "Staged fixture",
+            "body": body,
+            "updated_at": UPDATED_AT,
+        },
+    }
+    signed = trigger.sign_authorization(
+        trigger.authorize_event(
+            event,
+            expected_repository=REPOSITORY,
+            owner_login=OWNER,
+            authorization_label=ISSUE_AGENT_AUTHORIZATION_LABEL,
+        ),
+        signing_key=ISSUER_KEY,
+    )
+    bootstrap_ledger(world)
+    fallback_key = X25519PrivateKey.generate()
+    result_key = X25519PrivateKey.generate()
+    fallback_seals = []
+    deps = dependencies(
+        world,
+        monkeypatch,
+        runtime_capacity=None,
+        repository_checkout=control_checkout,
+        fallback_handoff_recipient=fallback_key.public_key(),
+    )
+    prepared, _ = authorize.prepare(
+        signed.to_json().encode(),
+        dependencies=deps,
+        context=context(),
+        state_store=store(world, "stage-prepare"),
+        source_handling_store=store(world, "stage-sh-prepare"),
+        workdir=tmp_path / "stage-prepare",
+        fallback_sink=fallback_seals.append,
+    )
+    assert prepared.unsigned_authorized["lineage"]["adaptive_unit_count"] == 2
+    auth = prepared.authorization_id
+    authorize.commit(
+        prepared,
+        uploaded=uploaded(prepared),
+        dependencies=deps,
+        context=context(),
+        state_store=store(world, "stage-commit"),
+        source_handling_store=store(world, "stage-sh-commit"),
+        fallback_uploaded=uploaded(prepared, artifact_id=56, name=state.fallback_handoff_artifact_name(auth)),
+    )
+    ledger = store(world, "stage-ledger")
+
+    def load():
+        head, entries = ledger.read(520)
+        view = state.verify_chain(
+            [e.record for e in entries],
+            repository_id=1,
+            issue_number=520,
+            trust=TRUST,
+            provenance=trusted,
+            indexes=[e.index for e in entries],
+        )
+        return head, view
+
+    def append(kind, target, evidence, role, run_id):
+        head, view = load()
+        record = state.sign_record(
+            {
+                "schema_version": state.RECORD_SCHEMA_VERSION,
+                "kind": kind,
+                "record_seq": view.next_seq,
+                "prev_record_sha256": view.head_record_digest,
+                "recorded_at": "2026-10-04T12:00:00Z",
+                "recorded_by": {
+                    "workflow_path": ".github/workflows/hunter-issue-agent-trigger.yml",
+                    "job": role,
+                    "role": role,
+                    "run_id": run_id,
+                    "run_attempt": 1,
+                    "head_sha": CONTROL,
+                },
+                "repository_id": 1,
+                "issue_number": 520,
+                "authorization_id": auth,
+                "state": target,
+                "evidence": evidence,
+            },
+            STATE_KEY,
+        )
+        state.apply_record(view, record, trust=TRUST, provenance=trusted)
+        ledger.append(520, head, record, view.index())
+
+    _, view = load()
+    fallback_id = view.authorizations[auth].binding("fallback")["execution_id"]
+    append(
+        "transition",
+        state.FALLBACK_AUTHORIZED,
+        {
+            "primary_executor_job_id": 5,
+            "primary_executor_conclusion": "success",
+            "primary_cause": "RATE_LIMIT",
+            "stderr_category": "RATE_LIMIT",
+            "probe_category": "RATE_LIMIT",
+            "primary_result_artifacts": 0,
+            "fallback_executor": "codex",
+            "fallback_execution_id": fallback_id,
+        },
+        "bind",
+        100,
+    )
+    calls = []
+
+    def stage_run(run_id, stage, checkpoint=None):
+        isolation = object.__new__(MacCodexIsolation)
+        isolation.attested = True
+        isolation.attestation_sha256 = str(stage) * 64
+        isolation.session_secrets = ()
+        isolation.prepare = lambda *paths: None
+        isolation.stop = lambda: None
+
+        def model(argv, *, cwd, public_env, secret_env, stdin, timeout):
+            prompt = json.loads(stdin.decode().split("\nOBJECTIVE\n", 1)[1].split("\n\nAUTHORITY\n", 1)[0])
+            context_data = prompt["governed_prevention_context"]
+            assigned = context_data["scope_allowed_paths"]
+            assert len(assigned) == 1
+            if calls:
+                assert (cwd / calls[0]).read_text() == "stage verified\n"
+            calls.append(assigned[0])
+            target = cwd / assigned[0]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("stage verified\n")
+            return 0
+
+        isolation.run = model
+        return roles.run_executor(
+            issue=520,
+            authorization_id=auth,
+            context=roles.RoleContext(run_id, 1),
+            ledger=roles.LedgerAccess(store(world, f"stage-read-{stage}-{len(calls)}"), TRUST, trusted),
+            handoff_envelope=fallback_seals[0],
+            checkpoint_envelope=checkpoint,
+            config=roles.ExecutorConfig(
+                remote=str(remote),
+                model_argv=("codex", "exec", "--model", "fixture"),
+                model_public_env={},
+                model_secret_env={},
+                handoff_key=fallback_key,
+                result_recipient=result_key.public_key(),
+                prompt_verifier=deps.prompt_verifier,
+                repository=REPOSITORY,
+                stage_attestation_sha256=isolation.attestation_sha256,
+            ),
+            isolation=isolation,
+            workroot=tmp_path / f"work-{stage}-{len(calls)}",
+        )
+
+    def claim(stage, run_id):
+        nonce = str(stage) * 64
+        append(
+            "resume_requested",
+            state.FALLBACK_AUTHORIZED,
+            {"stage": "fallback", "nonce": nonce, "attempt": stage, "dispatched_at": "2026-10-04T12:00:00Z"},
+            "owner-decision" if stage == 1 else "bind",
+            100 if stage == 1 else 101,
+        )
+        append("resume_bound", state.FALLBACK_AUTHORIZED, {"nonce": nonce, "run_id": run_id}, "bind", run_id)
+
+    claim(1, 101)
+    first = stage_run(101, 1)
+    assert first.sealed_checkpoint and not first.sealed_result and len(calls) == 1
+    _, verified = load()
+    view = verified.authorizations[auth]
+    artifact = state.ArtifactFact(
+        57, state.stage_checkpoint_artifact_name(auth, 1), "sha256:" + "e" * 64, len(first.sealed_checkpoint), False
+    )
+
+    class ArtifactReader:
+        def download_artifact(self, artifact_id):
+            assert artifact_id == 57
+            return control.Read("ok", first.sealed_checkpoint)
+
+    evidence = control._bound_stage_checkpoint(
+        ArtifactReader(),
+        SimpleNamespace(repository_id=1, fallback_handoff_recipient=fallback_key.public_key()),
+        view,
+        artifact,
+        6,
+        None,
+    )
+    append("stage_checkpoint", state.FALLBACK_AUTHORIZED, evidence, "bind", 101)
+    claim(2, 102)
+    with pytest.raises(roles.RoleRefused, match="TRANSPORT_INTEGRITY_FAILED"):
+        stage_run(102, 2, first.sealed_checkpoint + b"tampered")
+    assert len(calls) == 1
+    second = stage_run(102, 2, first.sealed_checkpoint)
+    assert second.sealed_result and not second.sealed_checkpoint and len(calls) == 2 and len(set(calls)) == 2
+    header = transport.header(second.sealed_result)
+    append(
+        "transition",
+        state.RESULT_BOUND,
+        {
+            "result_artifact": {
+                "run_id": 102,
+                "artifact_id": 58,
+                "artifact_digest": "sha256:" + "e" * 64,
+                "ciphertext_sha256": state.sha256_hex(second.sealed_result),
+                "aad_sha256": header.digest(),
+                "recipient_key_id": header.recipient_key_id,
+            },
+            "result_plaintext_sha256": header.plaintext_sha256,
+            "executor_job_id": 7,
+            "executor_conclusion": "success",
+            "executor_advisory_code": None,
+            "fallback": {
+                "execution_attempt": 2,
+                "executor": "codex",
+                "attestation_sha256": "2" * 64,
+                "deadline_published_at": "2026-10-04T18:00:00Z",
+            },
+        },
+        "bind",
+        102,
+    )
+
+    def local_safety(repo, *, validated, isolation_user, identity):
+        head = core.build_unsigned_candidate_commit(repo, validated=validated, identity=identity)
+        return core.SafetyProof(head, core.candidate_tree(repo, head))
+
+    receipt = roles.run_validator(
+        issue=520,
+        authorization_id=auth,
+        repository=REPOSITORY,
+        ledger=roles.LedgerAccess(store(world, "stage-validate"), TRUST, trusted),
+        result_envelope=second.sealed_result,
+        result_key=result_key,
+        trusted_repo=seed,
+        isolation_user="fixture",
+        writer=roles.WriterIdentity(OWNER, "fixture", "fixture@example.test"),
+        validation_definition="9" * 64,
+        toolchain_sha256="8" * 64,
+        safety=local_safety,
+    )
+    assert receipt["verdict"] == "PASS" and receipt["base_sha"] == base
+    assert all(git(seed, "show", f"{receipt['unsigned_commit_sha']}:{path}") == "stage verified" for path in paths)

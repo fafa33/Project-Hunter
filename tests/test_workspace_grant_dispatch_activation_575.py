@@ -1,28 +1,12 @@
 from pathlib import Path
 from types import SimpleNamespace
 
+import hunter_issue_agent_lifecycle as lc
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 
-def _load_lifecycle():
-    import importlib.util
-    import sys
-
-    root = Path(__file__).resolve().parents[1]
-    scripts = str(root / "scripts")
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
-    path = root / "scripts" / "hunter_issue_agent_lifecycle.py"
-    spec = importlib.util.spec_from_file_location("hunter_issue_agent_lifecycle_575_test", path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def test_authorize_prepare_fails_closed_without_checkpoint(tmp_path, monkeypatch):
-    lc = _load_lifecycle()
     key = Ed25519PrivateKey.generate()
     key_hex = key.private_bytes_raw().hex()
     monkeypatch.setenv("HUNTER_WORKSPACE_CHECKPOINT", "")
@@ -54,6 +38,7 @@ def test_authorize_prepare_fails_closed_without_checkpoint(tmp_path, monkeypatch
     with pytest.raises(lc.LifecycleRefused) as exc:
         lc.cmd_authorize_prepare(config, args2)
     assert "HUNTER_WORKSPACE_CHECKPOINT" in str(exc.value)
+    assert not (tmp_path / "out2" / "dispatch.comment").exists()
 
 
 def test_scope_only_authorize_never_enables_execution_or_publication():

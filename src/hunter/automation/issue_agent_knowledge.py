@@ -12,10 +12,14 @@ digests. Reviewer prose is evidence: it is never an invariant. A family mapping 
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
+import subprocess
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Final
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -45,14 +49,22 @@ from hunter.automation.issue_agent_state import (
     sign_record,
     verify_record_signature,
 )
+from hunter.evidence_intelligence.knowledge_extraction_authority import (
+    KnowledgeExtractionAuthority,
+    KnowledgeExtractionError,
+    learning_clause_id,
+    validate_owner_adjudication,
+)
 
 KNOWLEDGE_LEDGER_REF: Final = "refs/heads/hunter-state/v1/knowledge"
 KNOWLEDGE_LEDGER_DOMAIN: Final = "hunter-knowledge-ledger-v1"
 RECORD_SCHEMA_VERSION: Final = "hunter-knowledge-record-v1"
+_RECEIPT_RECORD_V2: Final = "hunter-knowledge-record-v2"
+# GitHub's per-blob hard limit. Larger invariants use ordered chunks, not a larger record or truncated text.
+_MAX_ATTACHMENT_BYTES: Final = 100 * 1024 * 1024
 MAX_CLAIM_CHARS: Final = 280
 MAX_REMEDIATIONS_PER_FINDING: Final = 2
 MAX_REMEDIATIONS_PER_PR: Final = 5
-_FILES: Final = frozenset({"record.json"})
 
 _LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?")
 _PATH = re.compile(r"[A-Za-z0-9._@+/-]{1,512}")
@@ -198,7 +210,7 @@ EVIDENCE_SCHEMAS: Final = {
         },
         # A manually created PR is adopted from a signed Knowledge Receipt instead of a fabricated
         # Issue Agent authorization. The digest binds this resolution to that exact signed record.
-        optional={"adoption_receipt_sha256": SHA64},
+        optional={"adoption_receipt_sha256": SHA64, "owner_reply_sha256": SHA64, "reviewed_base_sha": SHA40},
     ),
     "recurrence": _object({"family_id": _pattern(_FAMILY), "finding_id": SHA64}),
     # ADR 0039 L11 (Issue #527): the fast-path Knowledge Receipt. Deterministic, bounded,
@@ -215,7 +227,7 @@ EVIDENCE_SCHEMAS: Final = {
 }
 _RECORD = _object(
     {
-        "schema_version": _exact(RECORD_SCHEMA_VERSION),
+        "schema_version": _enum({RECORD_SCHEMA_VERSION, _RECEIPT_RECORD_V2}),
         "kind": _enum(EVIDENCE_SCHEMAS),
         "key": SHA64,
         "record_seq": _int(0),
@@ -351,6 +363,7 @@ def receipt_schema_problems(
     invariant: str,
     affected_path: str,
     regression_evidence: Sequence[str],
+    v2: bool = False,
 ) -> list[str]:
     """The single source of truth for ``knowledge_receipt`` field conformance (ADR 0039 L11, Issue #527).
 
@@ -369,8 +382,13 @@ def receipt_schema_problems(
         (affected_path, _pattern(_PATH), "affected_path"),
     ):
         try:
-            validator(value, name)
-        except LedgerSchemaError:
+            if name == "invariant" and v2:
+                if not isinstance(value, str) or len(value.strip()) < 12 or "\x00" in value:
+                    raise LedgerSchemaError("invariant is incomplete")
+                value.encode("utf-8")
+            else:
+                validator(value, name)
+        except (LedgerSchemaError, UnicodeError):
             problems.append(name)
     evidence_validator = _list(_pattern(_TEST_ID), maximum=32)
     if not regression_evidence:
@@ -396,6 +414,7 @@ class Finding:
     historical_assessment: dict[str, Any] | None = None
     receipt: dict[str, Any] | None = None
     receipt_digest: str | None = None
+    receipt_v2_transport_only: bool = False
     sonar_material: bool = False
 
     @property
@@ -483,18 +502,67 @@ def _require(condition: bool, message: str) -> None:
         raise KnowledgeLedgerError(message)
 
 
-def apply(view: KnowledgeView, record: Mapping[str, Any], *, trust: TrustRoots, provenance: ProvenanceCheck) -> None:
-    """Verify one record against the verified prefix and fold it in. Any failure is ``STATE_CORRUPT``."""
+# v2 changes only the invariant transport. Logical kind, key and existing receipt semantics are unchanged.
+_CHUNK_SCHEMA = _object({"byte_length": POSITIVE, "sha256": SHA64})
+_MANIFEST_SCHEMA = _object(
+    {
+        "encoding": _exact("utf-8"),
+        "byte_length": POSITIVE,
+        "sha256": SHA64,
+        # The signed record's physical bound already limits the number of descriptors.
+        "chunks": _list(_CHUNK_SCHEMA, maximum=state.MAX_RECORD_BYTES, unique=False),
+    }
+)
+_V2_EVIDENCE = {
+    "knowledge_receipt": _object(
+        {**_RECEIPT_FIELDS, "invariant": _MANIFEST_SCHEMA},
+        optional={"adjudication": _MANIFEST_SCHEMA, "registry_witness": _MANIFEST_SCHEMA},
+    ),
+    "knowledge_receipt_superseded": _object(
+        {**_RECEIPT_FIELDS, "invariant": _MANIFEST_SCHEMA, "previous_receipt_sha256": SHA64},
+        optional={"adjudication": _MANIFEST_SCHEMA, "registry_witness": _MANIFEST_SCHEMA},
+    ),
+}
+
+
+def _decode_json_object(raw: bytes) -> dict[str, Any]:
+    def unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate key")
+            result[key] = value
+        return result
 
     try:
-        record = json.loads(canonical_json(record))
+        record = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs)
+        if not isinstance(record, dict):
+            raise ValueError("record not object")
+        canonical_json(record)  # Reject nonfinite or invalid Unicode values before signature verification.
+    except (ValueError, UnicodeError, RecursionError):
+        raise KnowledgeLedgerError("knowledge record is not valid closed UTF-8 JSON") from None
+    return record
+
+
+def _decode_record(raw: bytes) -> dict[str, Any]:
+    _require(len(raw) <= state.MAX_RECORD_BYTES, "knowledge record exceeds its size bound")
+    return _decode_json_object(raw)
+
+
+def _verify_record(
+    view: KnowledgeView, record: Mapping[str, Any], *, trust: TrustRoots, provenance: ProvenanceCheck
+) -> dict[str, Any]:
+    """Authenticate the envelope and prefix before deriving any attachment layout."""
+    try:
+        record = _decode_record(canonical_json(record))
         _RECORD(record, "knowledge record")
         kind = record["kind"]
-        EVIDENCE_SCHEMAS[kind](record["evidence"], f"knowledge evidence[{kind}]")
-    except LedgerSchemaError as error:
+        schema = _V2_EVIDENCE if record["schema_version"] == _RECEIPT_RECORD_V2 else EVIDENCE_SCHEMAS
+        if kind not in schema:
+            raise LedgerSchemaError("v2 is restricted to receipt transport")
+        schema[kind](record["evidence"], f"knowledge evidence[{kind}]")
+    except (LedgerSchemaError, ValueError, UnicodeError, RecursionError) as error:
         raise KnowledgeLedgerError(f"schema: {error}") from None
-    if len(canonical_json(record)) > state.MAX_RECORD_BYTES:
-        raise KnowledgeLedgerError("knowledge record exceeds its size bound")
     verify_record_signature(record, trust.state_keys, domain=KNOWLEDGE_LEDGER_DOMAIN)
     _require(record["record_seq"] == view.next_seq, "knowledge record sequence is not contiguous")
     _require(record["prev_record_sha256"] == view.head_record_digest, "knowledge record does not chain")
@@ -504,7 +572,295 @@ def apply(view: KnowledgeView, record: Mapping[str, Any], *, trust: TrustRoots, 
     evidence = record["evidence"]
     _require(record["key"] == record_key(kind, evidence), "knowledge record key is not derived from its evidence")
     _require((kind, record["key"]) not in view.keys, f"{kind} is insert-only and already recorded")
+    return dict(record)
+
+
+def _manifest_layout(prefix: str, manifest: Mapping[str, Any]) -> dict[str, int]:
+    chunks = manifest["chunks"]
+    _require(bool(chunks), "empty invariant attachment manifest")
+    _require(
+        all(chunk["byte_length"] <= _MAX_ATTACHMENT_BYTES for chunk in chunks),
+        "invariant chunk exceeds physical blob limit",
+    )
+    _require(sum(chunk["byte_length"] for chunk in chunks) == manifest["byte_length"], "invariant length mismatch")
+    _require(
+        all(chunk["byte_length"] == _MAX_ATTACHMENT_BYTES for chunk in chunks[:-1]),
+        "invariant chunks must split only at the physical blob limit",
+    )
+    return {f"{prefix}-{index:06d}.utf8": chunk["byte_length"] for index, chunk in enumerate(chunks, 1)}
+
+
+def _attachment_layout(record: Mapping[str, Any]) -> dict[str, int]:
+    if record["schema_version"] == RECORD_SCHEMA_VERSION:
+        return {}
+    evidence = record["evidence"]
+    layout = _manifest_layout("invariant", evidence["invariant"])
+    _require(
+        ("adjudication" in evidence) == ("registry_witness" in evidence),
+        "v2 scoped adjudication requires registry witness",
+    )
+    if "adjudication" in evidence:
+        layout.update(_manifest_layout("adjudication", evidence["adjudication"]))
+        layout.update(_manifest_layout("registry", evidence["registry_witness"]))
+    return layout
+
+
+def _hydrate_manifest(prefix: str, manifest: Mapping[str, Any], attachments: Mapping[str, bytes]) -> bytes:
+    pieces = []
+    for (name, length), chunk in zip(_manifest_layout(prefix, manifest).items(), manifest["chunks"], strict=True):
+        raw = attachments[name]
+        _require(len(raw) == length and sha256_hex(raw) == chunk["sha256"], "invariant chunk digest or size mismatch")
+        pieces.append(raw)
+    full = b"".join(pieces)
+    _require(sha256_hex(full) == manifest["sha256"], "invariant aggregate digest mismatch")
+    return full
+
+
+def _logical_evidence(record: Mapping[str, Any], attachments: Mapping[str, bytes]) -> dict[str, Any]:
+    evidence = dict(record["evidence"])
+    layout = _attachment_layout(record)
+    _require(set(attachments) == set(layout), "knowledge attachment layout mismatch")
+    if record["schema_version"] == RECORD_SCHEMA_VERSION:
+        return evidence
+    full = _hydrate_manifest("invariant", evidence["invariant"], attachments)
+    try:
+        invariant = full.decode("utf-8", errors="strict")
+    except UnicodeError:
+        raise KnowledgeLedgerError("invariant is not valid UTF-8") from None
+    _require(len(invariant.strip()) >= 12 and "\x00" not in invariant, "invariant text is incomplete or invalid")
+    evidence["invariant"] = invariant
+    if "adjudication" in evidence:
+        raw = _hydrate_manifest("adjudication", evidence["adjudication"], attachments)
+        # Exact canonical bytes; reject duplicate keys / alternate encodings.
+        adjudication = _decode_json_object(raw)
+        _require(canonical_json(adjudication) == raw, "adjudication is not canonical UTF-8 JSON")
+        evidence["adjudication"] = adjudication
+        witness_raw = _hydrate_manifest("registry", evidence.pop("registry_witness"), attachments)
+        witness = _decode_json_object(witness_raw)
+        _require(canonical_json(witness) == witness_raw, "registry witness is not canonical UTF-8 JSON")
+        registry_bytes = _verify_registry_witness(witness, record["recorded_by"]["head_sha"])
+        _validate_scoped_receipt(evidence, registry_bytes=registry_bytes)
+    return evidence
+
+
+def _git_object_id(kind: str, raw: bytes) -> str:
+    # Git SHA-1 object identifiers, NOT the security digest of knowledge. The
+    # commit ID is independently authenticated by existing run provenance;
+    # all transported bytes, including the registry, also have signed SHA256.
+    framed = f"{kind} {len(raw)}\0".encode("ascii") + raw
+    return hashlib.sha1(framed, usedforsecurity=False).hexdigest()
+
+
+def _tree_member(raw: bytes, name: bytes, mode: bytes) -> str:
+    entries: dict[bytes, tuple[bytes, str]] = {}
+    offset = 0
+    while offset < len(raw):
+        space = raw.find(b" ", offset)
+        nul = raw.find(b"\0", space + 1)
+        _require(space > offset and nul > space + 1 and nul + 21 <= len(raw), "registry Git tree is malformed")
+        key = raw[space + 1 : nul]
+        _require(key not in entries and b"/" not in key, "registry Git tree has ambiguous members")
+        entries[key] = (raw[offset:space], raw[nul + 1 : nul + 21].hex())
+        offset = nul + 21
+    selected = entries.get(name)
+    _require(selected is not None and selected[0] == mode, "registry Git tree has missing or noncanonical member")
+    assert selected is not None
+    return selected[1]
+
+
+def _commit_root(raw: bytes) -> str:
+    first = raw.split(b"\n", 1)[0]
+    _require(first.startswith(b"tree ") and len(first) == 45, "registry commit has no canonical root tree")
+    try:
+        root = first[5:].decode("ascii")
+        SHA40(root, "registry root tree")
+    except (UnicodeError, LedgerSchemaError) as error:
+        raise KnowledgeLedgerError("registry commit tree identity invalid") from error
+    return root
+
+
+def _verify_registry_witness(witness: Mapping[str, Any], writer_head: str) -> bytes:
+    """Verify native Git object inclusion at the already-authenticated Writer run HEAD.
+
+    This is portable offline proof, not another trust root or mutable registry reference.
+    """
+    _require(
+        set(witness) == {"commit", "root_tree", "docs_tree", "registry"}, "registry witness fields are not canonical"
+    )
+    try:
+        commit, root, docs = (base64.b64decode(witness[k], validate=True) for k in ("commit", "root_tree", "docs_tree"))
+        registry = witness["registry"].encode("utf-8")
+    except (AttributeError, TypeError, ValueError, UnicodeError) as error:
+        raise KnowledgeLedgerError("registry witness bytes are malformed") from error
+    _require(
+        _git_object_id("commit", commit) == writer_head, "registry witness does not bind authenticated writer head"
+    )
+    _require(_git_object_id("tree", root) == _commit_root(commit), "registry root tree digest mismatch")
+    _require(
+        _git_object_id("tree", docs) == _tree_member(root, b"docs", b"40000"), "registry docs tree digest mismatch"
+    )
+    _require(
+        _git_object_id("blob", registry) == _tree_member(docs, b"DEFECT_REGISTRY.json", b"100644"),
+        "registry blob digest mismatch",
+    )
+    return registry
+
+
+def _registry_witness(path: Path, writer_head: str) -> dict[str, str]:
+    try:
+        SHA40(writer_head, "registry writer head")
+    except LedgerSchemaError as error:
+        raise KnowledgeLedgerError("registry writer head invalid") from error
+    _require(
+        path.name == "DEFECT_REGISTRY.json" and path.parent.name == "docs", "registry must be the canonical Git path"
+    )
+    repo = path.resolve().parents[1]
+
+    def read_object(kind: str, oid: str) -> bytes:
+        try:
+            result = subprocess.run(
+                ["git", "-C", str(repo), "--no-replace-objects", "cat-file", kind, oid],
+                capture_output=True,
+                check=True,
+                timeout=30,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise KnowledgeLedgerError("registry commit or object unavailable at writer head") from error
+        return result.stdout
+
+    commit = read_object("commit", writer_head)
+    root = read_object("tree", _commit_root(commit))
+    docs = read_object("tree", _tree_member(root, b"docs", b"40000"))
+    raw = read_object("blob", _tree_member(docs, b"DEFECT_REGISTRY.json", b"100644"))
+    try:
+        _require(raw == path.read_bytes(), "registry checkout differs from authenticated writer head")
+        witness = {
+            "commit": base64.b64encode(commit).decode("ascii"),
+            "root_tree": base64.b64encode(root).decode("ascii"),
+            "docs_tree": base64.b64encode(docs).decode("ascii"),
+            "registry": raw.decode("utf-8"),
+        }
+    except (OSError, UnicodeError) as error:
+        raise KnowledgeLedgerError("registry witness source unreadable") from error
+    _verify_registry_witness(witness, writer_head)
+    return witness
+
+
+def _validate_scoped_receipt(
+    evidence: Mapping[str, Any],
+    *,
+    registry: Path | None = None,
+    registry_bytes: bytes | None = None,
+    repository: str | None = None,
+    owner_login: str | None = None,
+    require_registry: bool = False,
+) -> dict[str, Any]:
+    raw = evidence.get("adjudication")
+    _require(isinstance(raw, dict) and set(raw) == {"source", "scoped_clause"}, "v2 adjudication is incomplete")
+    assert isinstance(raw, dict)
+    try:
+        proof = validate_owner_adjudication(raw["source"], repository=repository, owner_login=owner_login)
+    except KnowledgeExtractionError as error:
+        raise KnowledgeLedgerError(str(error)) from error
+    binding = raw["scoped_clause"]
+    _require(
+        isinstance(binding, dict) and set(binding) == {"clause_id", "canonical_clause", "registry_digest"},
+        "v2 clause binding is incomplete",
+    )
+    assert isinstance(binding, dict)
+    _require(
+        isinstance(binding["canonical_clause"], str)
+        and bool(binding["canonical_clause"].strip())
+        and binding["clause_id"] == learning_clause_id(proof["family_id"], binding["canonical_clause"]),
+        "v2 canonical clause identity mismatch",
+    )
+    try:
+        SHA64(binding["registry_digest"], "v2 registry digest")
+    except LedgerSchemaError as error:
+        raise KnowledgeLedgerError(str(error)) from error
+    _require(
+        evidence.get("outcome") == "matched-family"
+        and evidence.get("family_id") == proof["family_id"]
+        and evidence.get("invariant") == proof["invariant"]
+        and evidence.get("affected_paths") == [proof["affected_path"]]
+        and evidence.get("correction_commit") == proof["correction_commit"]
+        and evidence.get("regression_evidence") == proof["regression_evidence"],
+        "v2 receipt contradicts owner adjudication",
+    )
+    if require_registry:
+        _require(
+            registry is not None and repository is not None and owner_login is not None,
+            "v2 emitter requires explicit trusted registry and owner context",
+        )
+        assert registry is not None and repository is not None and owner_login is not None
+        try:
+            registry_bytes = registry.read_bytes()
+        except OSError as error:
+            raise KnowledgeLedgerError("v2 trusted registry unavailable") from error
+    if registry_bytes is not None:
+        try:
+            expected = KnowledgeExtractionAuthority.bind_owner_clause_bytes(
+                proof,
+                registry_bytes,
+                repository=repository or proof["repository"],
+                owner_login=owner_login or proof["owner_login"],
+            )
+        except KnowledgeExtractionError as error:
+            raise KnowledgeLedgerError(str(error)) from error
+        _require(expected is not None and expected == binding, "v2 clause or protected registry digest mismatch")
+    return proof
+
+
+def _pack_manifest(prefix: str, raw: bytes) -> tuple[dict[str, Any], dict[str, bytes]]:
+    _require(bool(raw), "v2 attachment is empty")
+    chunks = [raw[i : i + _MAX_ATTACHMENT_BYTES] for i in range(0, len(raw), _MAX_ATTACHMENT_BYTES)]
+    return (
+        {
+            "encoding": "utf-8",
+            "byte_length": len(raw),
+            "sha256": sha256_hex(raw),
+            "chunks": [{"byte_length": len(chunk), "sha256": sha256_hex(chunk)} for chunk in chunks],
+        },
+        {f"{prefix}-{i:06d}.utf8": chunk for i, chunk in enumerate(chunks, 1)},
+    )
+
+
+def apply(
+    view: KnowledgeView,
+    record: Mapping[str, Any],
+    *,
+    trust: TrustRoots,
+    provenance: ProvenanceCheck,
+    attachments: Mapping[str, bytes] | None = None,
+) -> None:
+    """Verify one record against the verified prefix and fold it in. Any failure is ``STATE_CORRUPT``."""
+    verified = _verify_record(view, record, trust=trust, provenance=provenance)
+    _apply_verified(view, verified, attachments or {})
+
+
+def _apply_verified(view: KnowledgeView, record: Mapping[str, Any], attachments: Mapping[str, bytes]) -> None:
+    kind = record["kind"]
+    evidence = _logical_evidence(record, attachments)
+    if "adjudication" in evidence:
+        proof = _validate_scoped_receipt(evidence)
+        item = view.findings.get(evidence["finding_id"])
+        _require(item is not None, "v2 receipt for an unknown finding")
+        assert item is not None
+        source = item.ingested["provenance"]
+        _require(
+            source["provider"] == "github-review"
+            and source["pull_request_number"] == proof["source_pr"]
+            and source["comment_id"] == proof["opening_comment_id"]
+            and source["path"] == proof["affected_path"]
+            and source["reviewed_base_sha"] == proof["reviewed_base_sha"]
+            and source["source_event_head_sha"] == proof["source_event_head_sha"],
+            "v2 owner adjudication does not bind authenticated finding provenance",
+        )
     _fold(view, kind, evidence)
+    if kind in {"knowledge_receipt", "knowledge_receipt_superseded"}:
+        view.findings[evidence["finding_id"]].receipt_v2_transport_only = (
+            record["schema_version"] == _RECEIPT_RECORD_V2 and "adjudication" not in evidence
+        )
     digest = sha256_hex(canonical_json(evidence))
     view.keys[(kind, record["key"])] = digest
     if kind in {"knowledge_receipt", "knowledge_receipt_promoted", "knowledge_receipt_superseded"}:
@@ -598,6 +954,22 @@ def _fold(view: KnowledgeView, kind: str, evidence: dict[str, Any]) -> None:
         return
     if kind == "thread_resolved":
         adoption = evidence.get("adoption_receipt_sha256")
+        scoped = item.receipt.get("adjudication") if item.receipt is not None else None
+        source = scoped.get("source") if isinstance(scoped, Mapping) else None
+        if source is not None:
+            _require(
+                adoption is not None
+                and isinstance(source, Mapping)
+                and evidence.get("owner_reply_sha256") == source.get("reply_sha256")
+                and evidence.get("reviewed_base_sha") == source.get("reviewed_base_sha")
+                and evidence.get("reply_comment_id") == source.get("reply_comment_id"),
+                "resolution does not bind the exact scoped owner reply and Base",
+            )
+        else:
+            _require(
+                "owner_reply_sha256" not in evidence and "reviewed_base_sha" not in evidence,
+                "non-scoped resolution cannot claim scoped owner evidence",
+            )
         if adoption is None:
             # ADR 0039 L7 governed path: an Issue Agent remediation proved this exact head.
             _require(item.proven is not None, "a thread is resolved only after exact-head proof")
@@ -611,7 +983,10 @@ def _fold(view: KnowledgeView, kind: str, evidence: dict[str, Any]) -> None:
             _require(item.proven is None, "a governed proof cannot also claim manual adoption")
             _require(
                 verified_manual_adoption_at_head(
-                    view, evidence["finding_id"], exact_head=evidence["remediated_head_sha"]
+                    view,
+                    evidence["finding_id"],
+                    exact_head=evidence["remediated_head_sha"],
+                    owner_adjudication=source,
                 )
                 == adoption,
                 "resolution does not name the verified exact-head receipt",
@@ -631,7 +1006,11 @@ def _fold(view: KnowledgeView, kind: str, evidence: dict[str, Any]) -> None:
     if kind == "knowledge_receipt_promoted":
         receipt = item.receipt
         _require(
-            receipt is not None and receipt["outcome"] == "pending-adjudication" and item.open and item.proven is None,
+            receipt is not None
+            and receipt["outcome"] == "pending-adjudication"
+            and item.open
+            and item.proven is None
+            and not item.receipt_v2_transport_only,
             "only an open pending receipt is eligible for promotion",
         )
         _require(
@@ -666,7 +1045,10 @@ def _fold(view: KnowledgeView, kind: str, evidence: dict[str, Any]) -> None:
             ),
             "supersession requires a consistent matched family",
         )
-        evidence = {key: evidence[key] for key in _RECEIPT_FIELDS}
+        evidence = {
+            key: evidence[key]
+            for key in _RECEIPT_FIELDS | ({"adjudication": None} if "adjudication" in evidence else {})
+        }
     if kind in {"knowledge_receipt", "knowledge_receipt_superseded"}:
         _require(evidence["fingerprint"] == item.ingested["fingerprint"], "receipt fingerprint mismatch")
         _require(bool(evidence["affected_paths"]), "receipt must name at least one affected path")
@@ -681,14 +1063,13 @@ def _fold(view: KnowledgeView, kind: str, evidence: dict[str, Any]) -> None:
 
 
 def read(store: GitLedgerStore, *, trust: TrustRoots, provenance: ProvenanceCheck) -> tuple[str | None, KnowledgeView]:
-    head, entries = store.read_files(KNOWLEDGE_LEDGER_REF, _FILES)
     view = KnowledgeView(trust.repository_id)
-    for _commit, files in entries:
-        try:
-            record = json.loads(files["record.json"])
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            raise KnowledgeLedgerError("knowledge record is not JSON") from None
-        apply(view, record, trust=trust, provenance=provenance)
+
+    def consume(raw: bytes, load_attachments: Callable[[Mapping[str, int]], dict[str, bytes]]) -> None:
+        record = _verify_record(view, _decode_record(raw), trust=trust, provenance=provenance)
+        _apply_verified(view, record, load_attachments(_attachment_layout(record)))
+
+    head = store.read_knowledge_files(consume)
     return head, view
 
 
@@ -707,6 +1088,9 @@ def append(
     signing_key: Ed25519PrivateKey,
     recorded_by: Mapping[str, Any],
     recorded_at: str,
+    v2_registry: Path | None = None,
+    repository: str | None = None,
+    owner_login: str | None = None,
 ) -> tuple[str | None, KnowledgeView, int]:
     """Append each write once (insert-only, idempotent). Returns ``(head, view, records_written)``.
 
@@ -714,6 +1098,22 @@ def append(
     (possibly unacknowledged) write and is skipped; different evidence under the same key is refused.
     """
 
+    writes = tuple(writes)
+    witness = None
+    # Reject the entire unapproved v2 batch before any v1 prefix is appended.
+    for write in writes:
+        if "adjudication" in write.evidence:
+            _require(write.kind in _V2_EVIDENCE, "v2 emitter only supports receipt kinds")
+            _validate_scoped_receipt(
+                write.evidence,
+                registry=v2_registry,
+                repository=repository,
+                owner_login=owner_login,
+                require_registry=True,
+            )
+    if any("adjudication" in write.evidence for write in writes):
+        assert v2_registry is not None
+        witness = _registry_witness(v2_registry, str(recorded_by.get("head_sha")))
     head, view = read(store, trust=trust, provenance=provenance)
     written = 0
     for write in writes:
@@ -724,9 +1124,21 @@ def append(
             if existing != digest:
                 raise KnowledgeLedgerError(f"{write.kind} {key[:12]} is already recorded with different evidence")
             continue
+        wire = dict(write.evidence)
+        attachments: dict[str, bytes] = {}
+        version = RECORD_SCHEMA_VERSION
+        if "adjudication" in wire:
+            version = _RECEIPT_RECORD_V2
+            wire["invariant"], chunks = _pack_manifest("invariant", wire["invariant"].encode("utf-8"))
+            attachments.update(chunks)
+            wire["adjudication"], chunks = _pack_manifest("adjudication", canonical_json(wire["adjudication"]))
+            attachments.update(chunks)
+            assert witness is not None
+            wire["registry_witness"], chunks = _pack_manifest("registry", canonical_json(witness))
+            attachments.update(chunks)
         record = sign_record(
             {
-                "schema_version": RECORD_SCHEMA_VERSION,
+                "schema_version": version,
                 "kind": write.kind,
                 "key": key,
                 "record_seq": view.next_seq,
@@ -734,16 +1146,16 @@ def append(
                 "recorded_at": recorded_at,
                 "recorded_by": dict(recorded_by),
                 "repository_id": trust.repository_id,
-                "evidence": dict(write.evidence),
+                "evidence": wire,
             },
             signing_key,
             domain=KNOWLEDGE_LEDGER_DOMAIN,
         )
-        apply(view, record, trust=trust, provenance=provenance)
+        apply(view, record, trust=trust, provenance=provenance, attachments=attachments)
         head = store.append_files(
             KNOWLEDGE_LEDGER_REF,
             head,
-            {"record.json": canonical_json(record)},
+            {"record.json": canonical_json(record), **attachments},
             message=f"knowledge {record['record_seq']} {write.kind}",
             timestamp=recorded_at,
         )
@@ -892,7 +1304,7 @@ def verified_receipt_at_head(view: KnowledgeView, finding_id: str, *, exact_head
     a receipt. Reusing the signed exact-head proof never dispatches CI again.
     """
     item = view.findings.get(finding_id)
-    if item is None or item.receipt is None or item.proven is None:
+    if item is None or item.receipt is None or item.proven is None or item.receipt_v2_transport_only:
         return False
     receipt = item.receipt
     proof = item.proven
@@ -906,7 +1318,9 @@ def verified_receipt_at_head(view: KnowledgeView, finding_id: str, *, exact_head
     )
 
 
-def verified_manual_adoption_at_head(view: KnowledgeView, finding_id: str, *, exact_head: str) -> str | None:
+def verified_manual_adoption_at_head(
+    view: KnowledgeView, finding_id: str, *, exact_head: str, owner_adjudication: Mapping[str, Any] | None = None
+) -> str | None:
     """The signed receipt digest that admits a manually created PR to L7 resolution, or ``None``.
 
     This is the fail-closed counterpart of :func:`verified_receipt_at_head`: governed remediations carry
@@ -917,9 +1331,18 @@ def verified_manual_adoption_at_head(view: KnowledgeView, finding_id: str, *, ex
     """
 
     item = view.findings.get(finding_id)
-    if item is None or item.proven is not None or item.resolved is not None or item.receipt is None:
+    if (
+        item is None
+        or item.proven is not None
+        or item.resolved is not None
+        or item.receipt is None
+        or item.receipt_v2_transport_only
+    ):
         return None
     receipt = item.receipt
+    scoped = receipt.get("adjudication")
+    if scoped is not None and (owner_adjudication is None or scoped.get("source") != owner_adjudication):
+        return None
     if (
         receipt.get("correction_commit") != exact_head
         or receipt.get("outcome") != "matched-family"
@@ -961,6 +1384,10 @@ def receipt_writes(
     trusted_reviewers: frozenset[str],
     applicability: FamilyApplicability,
     exact_head: str | None = None,
+    scoped_registry: Path | None = None,
+    policy_registry: Path | None = None,
+    repository: str | None = None,
+    owner_login: str | None = None,
 ) -> tuple[list[Write], list[str]]:
     """The fast-path Knowledge Receipt for a batch of observations.
 
@@ -982,6 +1409,13 @@ def receipt_writes(
         trusted_reviewers=trusted_reviewers,
         applicability=applicability,
     )
+    try:
+        protected = policy_registry or scoped_registry
+        scoped_families = (
+            KnowledgeExtractionAuthority(protected).scoped_families() if protected is not None else frozenset()
+        )
+    except KnowledgeExtractionError as error:
+        raise KnowledgeLedgerError(f"receipt registry policy unavailable: {error}") from error
     planned_classifications = {
         item.evidence["finding_id"]: item.evidence for item in ingestion_plan if item.kind == "finding_classified"
     }
@@ -1007,6 +1441,41 @@ def receipt_writes(
             continue
         if identity in queued:
             continue
+        if observation.get("receipt_family_id") in scoped_families and "owner_adjudication" not in observation:
+            refusals.append(
+                f"{observation.get('event_id')}: scoped family requires authenticated v2 owner adjudication"
+            )
+            continue
+        adjudication = None
+        if "owner_adjudication" in observation:
+            if scoped_registry is None or repository is None or owner_login is None:
+                refusals.append(f"{observation.get('event_id')}: v2 scoped registry and owner context required")
+                continue
+            try:
+                proof = validate_owner_adjudication(
+                    observation["owner_adjudication"], repository=repository, owner_login=owner_login
+                )
+                binding = KnowledgeExtractionAuthority(scoped_registry).bind_owner_clause(
+                    proof, repository=repository, owner_login=owner_login
+                )
+                _require(
+                    binding is not None
+                    and observation["event_id"] == f"review-comment-{proof['opening_comment_id']}"
+                    and observation["source_pr"] == proof["source_pr"]
+                    and observation["reviewed_head_sha"] == proof["reviewed_head_sha"] == exact_head
+                    and observation["reviewed_base_sha"] == proof["reviewed_base_sha"]
+                    and observation["source_event_head_sha"] == proof["source_event_head_sha"]
+                    and observation["receipt_invariant"] == proof["invariant"]
+                    and observation["receipt_fix_reference"] == proof["correction_commit"]
+                    and observation["receipt_affected_path"] == proof["affected_path"] == evidence["provenance"]["path"]
+                    and observation["receipt_regression_evidence"] == proof["regression_evidence"]
+                    and observation["receipt_family_id"] == proof["family_id"],
+                    "scoped receipt evidence or exact protected clause mismatch",
+                )
+                adjudication = {"source": proof, "scoped_clause": binding}
+            except (KnowledgeExtractionError, KnowledgeLedgerError) as error:
+                refusals.append(f"{observation.get('event_id')}: {error}")
+                continue
         # Last line of defense (ADR 0039 L11, Issue #527): re-validate against the exact schema a
         # write must satisfy before building one. The collector's own eligibility gate already
         # applies this same check, so this is normally a no-op; it exists so a malformed-but-marked-
@@ -1017,6 +1486,7 @@ def receipt_writes(
             invariant=str(observation["receipt_invariant"]),
             affected_path=str(observation["receipt_affected_path"]),
             regression_evidence=[str(item) for item in observation["receipt_regression_evidence"]],
+            v2=adjudication is not None,
         )
         if schema_problems:
             refusals.append(
@@ -1044,6 +1514,11 @@ def receipt_writes(
             "outcome": outcome,
             "family_id": family_id,
         }
+        if adjudication is not None:
+            if outcome != "matched-family":
+                refusals.append(f"{observation.get('event_id')}: scoped family does not apply")
+                continue
+            receipt["adjudication"] = adjudication
         if existing is not None and existing.receipt is not None:
             previous_digest = existing.receipt_digest
             classification = existing.classification or planned_classifications.get(identity)
@@ -1188,7 +1663,45 @@ def receipt_verdict(
     obligated, unresolvable = receipt_obligations(
         observations, repository_id=repository_id, trusted_reviewers=trusted_reviewers
     )
-    missing = [fid for fid in obligated if (item := view.findings.get(fid)) is None or item.receipt is None]
+    missing = [
+        fid
+        for fid in obligated
+        if (item := view.findings.get(fid)) is None or item.receipt is None or item.receipt_v2_transport_only
+    ]
+    seen_scoped: set[str] = set()
+    for observation in observations:
+        if not observation.get("obligation"):
+            continue
+        try:
+            found = finding_from_observation(
+                observation, repository_id=repository_id, trusted_reviewers=trusted_reviewers
+            )
+            identity = found["finding_id"]
+            item = view.findings.get(identity)
+            receipt = item.receipt if item is not None else None
+            scoped = receipt.get("adjudication") if receipt is not None else None
+            if ("owner_adjudication" in observation or scoped is not None) and (
+                observation.get("owner_adjudication") is None
+                or scoped is None
+                or scoped.get("source") != observation.get("owner_adjudication")
+                or (exact_head is not None and receipt is not None and receipt.get("correction_commit") != exact_head)
+            ):
+                if identity not in missing:
+                    missing.append(identity)
+            elif scoped is not None:
+                seen_scoped.add(identity)
+        except FindingRefused:
+            if "owner_adjudication" in observation:
+                return "failure", "scoped owner obligation identity unavailable"
+    for identity, item in view.findings.items():
+        if (
+            item.receipt is not None
+            and item.receipt.get("adjudication") is not None
+            and (pull_request_number is None or item.pull_request_number == pull_request_number)
+            and identity not in seen_scoped
+            and identity not in missing
+        ):
+            missing.append(identity)
     incomplete = sum(
         1
         for observation in observations

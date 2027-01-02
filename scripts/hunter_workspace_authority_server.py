@@ -8,9 +8,11 @@ from __future__ import annotations
 
 import argparse
 import base64
+import fcntl
 import hashlib
 import json
 import os
+import pwd
 import re
 import secrets
 import socket
@@ -19,6 +21,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -760,6 +763,256 @@ def _sign_contained_initial_checkpoint(source: Path, reference: str, suffix: str
     return output
 
 
+# Notification-only ingress on the existing private Authority process.
+# The macOS rendezvous root must be root-owned and sticky; the private child
+# grants only the already-authorized Reader named ACL access.
+_WAKE_SHARED_ROOT = Path("/Users") / "Shared"
+_WAKE_PATH = _WAKE_SHARED_ROOT / "hunter-canonicalization-wake" / "notify.sock"
+_WAKE_READER_NAME = "_hunter666_reviewer"
+_WAKE_READER_UID = 652
+_WAKE_LIMIT = 64
+WakeHint = tuple[int, int, int]
+
+
+def parse_wake_hint(raw: bytes) -> WakeHint:
+    match = re.fullmatch(rb"([1-9][0-9]{0,17}) ([1-9][0-9]{0,17}) (1)\n", raw)
+    if match is None:
+        raise ValueError("invalid canonicalization wake identity")
+    return int(match[1]), int(match[2]), int(match[3])
+
+
+class CanonicalizationWakeQueue:
+    """Untrusted wake references in the existing owner-private SQLite store.
+
+    A row is neither source intake evidence nor a grant. Completion marks only
+    a successfully verified terminal continuation; B1 owns actual source proof.
+    """
+
+    def __init__(self, backend: WorkspaceSQLiteBackend) -> None:
+        self.backend = backend
+        with backend._connect() as conn:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS canonicalization_wakes ("
+                "source INTEGER NOT NULL, knowledge INTEGER NOT NULL, attempt INTEGER NOT NULL,"
+                "done INTEGER NOT NULL DEFAULT 0, outcome TEXT NOT NULL DEFAULT 'UNVERIFIED', PRIMARY KEY(source, knowledge, attempt))"
+            )
+
+    def record(self, hint: WakeHint) -> bool:
+        if any(type(part) is not int for part in hint) or parse_wake_hint("{} {} {}\n".format(*hint).encode()) != hint:
+            raise ValueError("invalid canonicalization wake identity")
+        with self.backend._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if conn.execute(
+                "SELECT 1 FROM canonicalization_wakes WHERE source=? AND knowledge=? AND attempt=?", hint
+            ).fetchone():
+                return False
+            if conn.execute("SELECT COUNT(*) FROM canonicalization_wakes WHERE done=0").fetchone()[0] >= _WAKE_LIMIT:
+                raise ValueError("canonicalization wake queue is full")
+            conn.execute("INSERT INTO canonicalization_wakes(source, knowledge, attempt) VALUES(?,?,?)", hint)
+            return True
+
+    def pending(self) -> list[WakeHint]:
+        with self.backend._connect() as conn:
+            rows = conn.execute(
+                "SELECT source, knowledge, attempt FROM canonicalization_wakes WHERE done=0 "
+                "ORDER BY knowledge, source LIMIT ?",
+                (_WAKE_LIMIT,),
+            ).fetchall()
+        return [(int(a), int(b), int(c)) for a, b, c in rows]
+
+    def outcome(self, hint: WakeHint) -> str:
+        with self.backend._connect() as conn:
+            row = conn.execute(
+                "SELECT outcome FROM canonicalization_wakes WHERE source=? AND knowledge=? AND attempt=?", hint
+            ).fetchone()
+        if row is None:
+            raise ValueError("unregistered wake")
+        return str(row[0])
+
+    def drain(self, process: Callable[[WakeHint], str]) -> None:
+        # One bounded batch on startup or a new native event, never a polling loop.
+        for hint in self.pending():
+            try:
+                outcome = process(hint)
+                if outcome not in {
+                    "PENDING_DELTA",
+                    "PENDING_ORPHAN",
+                    "PENDING_ADJUDICATION",
+                    "PREPARED",
+                    "ALREADY_REPRESENTED",
+                    "AWAITING_REVALIDATION",
+                    "CANONICALIZED",
+                    "NO-OP",
+                    "BLOCKED",
+                }:
+                    raise ValueError("unknown continuation outcome")
+            except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+                print(f"Canonicalization wake remains pending: {hint[1]} ({type(error).__name__})", file=sys.stderr)
+                outcome = "BLOCKED"
+            # This is delivery progress only, never signed knowledge or authority.
+            with self.backend._connect() as conn:
+                conn.execute(
+                    "UPDATE canonicalization_wakes SET done=?, outcome=? WHERE source=? AND knowledge=? AND attempt=?",
+                    (int(outcome in {"CANONICALIZED", "NO-OP"}), outcome, *hint),
+                )
+
+    def reconcile_startup(self, discover: Callable[[str], tuple[list[WakeHint], str]], initial: str) -> None:
+        with self.backend._connect() as conn:
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS canonicalization_wake_cursor (id INTEGER PRIMARY KEY CHECK(id=1), stamp TEXT NOT NULL)"
+            )
+            row = conn.execute("SELECT stamp FROM canonicalization_wake_cursor WHERE id=1").fetchone()
+        stamp = row[0] if row else initial
+        hints, end = discover(stamp)
+        for hint in hints:
+            self.record(hint)
+        # Advance only after a complete bounded inventory and durable insertions.
+        with self.backend._connect() as conn:
+            conn.execute(
+                "INSERT INTO canonicalization_wake_cursor VALUES(1,?) ON CONFLICT(id) DO UPDATE SET stamp=excluded.stamp",
+                (end,),
+            )
+
+
+def _wake_peer_uid(connection: socket.socket) -> int:
+    if sys.platform == "darwin":
+        # Darwin xucred: version, uid, ngroups and supplementary groups.
+        version, uid = struct.unpack_from("=II", connection.getsockopt(0, socket.LOCAL_PEERCRED, 256))
+        if version != 0:
+            raise ValueError("unsupported Unix peer credential version")
+        return uid
+    if sys.platform.startswith("linux") and hasattr(socket, "SO_PEERCRED"):
+        _, uid, _ = struct.unpack("=iII", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        return uid
+    raise ValueError("native Unix peer credentials unavailable")
+
+
+def accept_wake(connection: socket.socket, queue: CanonicalizationWakeQueue, *, reader_uid: int) -> bool:
+    try:
+        # No reads, network calls or persistent work for a different peer.
+        if _wake_peer_uid(connection) != reader_uid:
+            return False
+        connection.settimeout(2)
+        raw = bytearray()
+        while len(raw) <= 64:
+            block = connection.recv(65 - len(raw))
+            if not block:
+                break
+            raw.extend(block)
+        hint = parse_wake_hint(bytes(raw))
+        added = queue.record(hint)
+        try:
+            connection.sendall(b"ACCEPTED\n")
+        except OSError:
+            # Lost ACK after durable write does not lose the event.
+            pass
+        return added
+    except (OSError, ValueError):
+        return False
+
+
+def _wake_acl_entries(listing: str) -> list[str]:
+    """Parse native ACL rows one line at a time; never cross a line boundary."""
+    entries = []
+    for line in listing.splitlines():
+        index, separator, entry = line.lstrip(" \t").partition(":")
+        if separator and index.isascii() and index.isdecimal():
+            entries.append(entry.lstrip(" \t"))
+    return entries
+
+
+def _wake_reader_acl(path: Path, permissions: str) -> None:
+    """Grant only the existing isolated Reader, never all local users."""
+    if sys.platform != "darwin" or pwd.getpwnam(_WAKE_READER_NAME).pw_uid != _WAKE_READER_UID:
+        raise ValueError("approved isolated Reader identity or native ACL is unavailable")
+    expected = f"user:{_WAKE_READER_NAME} allow {permissions}"
+
+    def entries() -> list[str]:
+        listing = subprocess.run(["/bin/ls", "-lde", str(path)], check=True, capture_output=True, text=True).stdout
+        return _wake_acl_entries(listing)
+
+    current = entries()
+    if current not in ([], [expected]):
+        raise ValueError("wake socket has an unexpected ACL")
+    if not current:
+        subprocess.run(["/bin/chmod", "+a", expected, str(path)], check=True)
+    if entries() != [expected]:
+        raise ValueError("wake socket Reader ACL differs from the approved principal")
+
+
+def _wake_socket(path: Path) -> socket.socket:
+    parent = path.parent
+    production = path == _WAKE_PATH
+    if production:
+        shared = _WAKE_SHARED_ROOT.lstat()
+        if not stat.S_ISDIR(shared.st_mode) or shared.st_uid != 0 or not shared.st_mode & stat.S_ISVTX:
+            raise ValueError("wake socket shared parent is not protected")
+    parent.mkdir(mode=0o700, exist_ok=True)
+    info = parent.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+        raise ValueError("wake socket directory is not owner controlled")
+    if production:
+        _wake_reader_acl(parent, "search")
+    # Owner-only POSIX access; the Reader gets only the existing named ACL.
+    os.chmod(parent, 0o700)
+    if production:
+        _wake_reader_acl(parent, "search")
+    if path.exists() or path.is_symlink():
+        previous = path.lstat()
+        if not stat.S_ISSOCK(previous.st_mode) or previous.st_uid != os.geteuid():
+            raise ValueError("wake socket path is not a prior owner socket")
+        path.unlink()
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        listener.bind(str(path))
+        os.chmod(path, 0o600)
+        if production:
+            _wake_reader_acl(path, "read,write")
+        listener.listen(8)
+        return listener
+    except BaseException:
+        listener.close()
+        raise
+
+
+def _run_wake_service(backend: WorkspaceSQLiteBackend, stop: threading.Event) -> None:
+    # Production registration remains deliberately opt-in (separate installation
+    # and activation approval). The identity is never chosen by the wake caller.
+    from hunter_canonicalization_candidate_pr import discover_knowledge_wakes, process_knowledge_wake
+
+    if pwd.getpwnam(_WAKE_READER_NAME).pw_uid != _WAKE_READER_UID:
+        raise ValueError("approved isolated Reader identity changed")
+    root = Path(__file__).resolve().parents[1]
+    queue = CanonicalizationWakeQueue(backend)
+    # Serialize instances even after lost sockets/restart, using existing private state.
+    lock_path = backend.path.with_name("canonicalization-wake.lock")
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "rb") as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with _wake_socket(_WAKE_PATH) as listener:
+            try:
+                try:
+                    queue.reconcile_startup(discover_knowledge_wakes, os.environ["HUNTER_CANONICALIZATION_WAKE_SINCE"])
+                except (KeyError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+                    print(
+                        f"Canonicalization wake startup reconciliation pending ({type(error).__name__})",
+                        file=sys.stderr,
+                    )
+
+                def process(hint: WakeHint) -> str:
+                    return process_knowledge_wake(hint, root=root, backend=backend)
+
+                queue.drain(process)
+                while not stop.is_set():
+                    connection, _ = listener.accept()
+                    with connection:
+                        added = accept_wake(connection, queue, reader_uid=_WAKE_READER_UID)
+                    if added:
+                        queue.drain(process)
+            finally:
+                _WAKE_PATH.unlink(missing_ok=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--recover", type=Path)
@@ -813,11 +1066,19 @@ def main() -> None:
         reader_token=reader,
         writer_token=writer,
     )
+    stop = threading.Event()
+    wake_worker = None
+    if os.environ.get("HUNTER_CANONICALIZATION_WAKE_ENABLED") == "1":
+        wake_worker = threading.Thread(target=_run_wake_service, args=(backend, stop), daemon=True)
+        wake_worker.start()
     try:
         # Local loopback-only HTTP; remote access requires a separately authenticated encrypted tunnel.
         server.serve_forever()  # NOSONAR python:S5332 - never bound to a network interface
     finally:
+        stop.set()
         server.server_close()
+        if wake_worker is not None:
+            wake_worker.join(timeout=3)
 
 
 if __name__ == "__main__":

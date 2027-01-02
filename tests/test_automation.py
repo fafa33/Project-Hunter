@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from hunter.automation import AutomationJobRunner, AutomationSchedule, AutomationScheduler, InProcessAutomationLock
+from hunter.automation import AutomationJobRunner, AutomationSchedule, InProcessAutomationLock
 from hunter.automation.configuration import automation_config_from_mapping
 from hunter.automation.exceptions import AutomationLifecycleError, AutomationReplaySafetyError
 from hunter.automation.lifecycle import transition
@@ -21,7 +24,6 @@ from hunter.automation.models import (
     next_scheduled_at,
 )
 from hunter.automation.persistence import job_to_record, run_to_record
-from hunter.cli import main
 from hunter.persistence import AutomationJobRecord, AutomationRunRecord, record_from_json, record_to_json
 from hunter.persistence.sql import UnitOfWork, create_schema, create_sqlite_engine
 from hunter.persistence.sql.session import SessionFactory
@@ -71,6 +73,8 @@ def test_schedule_parsing_timezone_and_due_rules() -> None:
 
 
 def test_disabled_jobs_and_scheduler_run_due() -> None:
+    from hunter.automation.scheduler import AutomationScheduler
+
     enabled = _job("enabled", schedule=AutomationSchedule("once", run_at=NOW))
     disabled = replace(_job("disabled", schedule=AutomationSchedule("once", run_at=NOW)), enabled=False)
     runner = AutomationJobRunner(pipeline_executor=_successful_executor, clock=lambda: NOW)
@@ -246,6 +250,8 @@ def test_real_cancellation_persists_and_releases_lock() -> None:
 
 
 def test_restart_recovery_fails_active_runs_and_releases_stale_locks() -> None:
+    from hunter.automation.scheduler import AutomationScheduler
+
     job = _job("job-restart")
     lock = InProcessAutomationLock()
     assert lock.acquire(job.lock_key())
@@ -270,6 +276,8 @@ def test_restart_recovery_fails_active_runs_and_releases_stale_locks() -> None:
 
 
 def test_completed_one_time_job_is_suppressed_and_scheduler_polls() -> None:
+    from hunter.automation.scheduler import AutomationScheduler
+
     job = _job("job-once", schedule=AutomationSchedule("once", run_at=NOW))
     engine = create_sqlite_engine(":memory:")
     create_schema(engine)
@@ -323,6 +331,8 @@ def test_pipeline_option_wiring_and_typed_replay_context() -> None:
 
 
 def test_pipeline_and_attempt_linkage_and_restart_recovery() -> None:
+    from hunter.automation.scheduler import AutomationScheduler
+
     runner = AutomationJobRunner(pipeline_executor=_successful_executor, clock=lambda: NOW)
     scheduler = AutomationScheduler((_job("job-recover"),), runner, clock=lambda: NOW)
 
@@ -335,6 +345,8 @@ def test_pipeline_and_attempt_linkage_and_restart_recovery() -> None:
 
 
 def test_cli_commands(tmp_path) -> None:
+    from hunter.cli import main
+
     config = tmp_path / "automation.yaml"
     config.write_text(
         """
@@ -418,3 +430,21 @@ class _MutableClock:
 
     def now(self) -> datetime:
         return self.current
+
+
+def test_injected_executor_does_not_load_pipeline() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; sys.modules['hunter.pipeline'] = None; "
+            "from hunter.automation.runner import AutomationJobRunner; "
+            "executor = lambda plan, context: context; "
+            "assert AutomationJobRunner(pipeline_executor=executor).pipeline_executor is executor",
+        ],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr

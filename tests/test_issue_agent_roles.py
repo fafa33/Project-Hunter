@@ -151,10 +151,44 @@ def handoff_bundle(prompt: str = PROMPT) -> bytes:
 
 
 def authorize(
-    repos: dict[str, Any], allowed: Sequence[str] = ("docs/ISSUE_AGENT_CANARY.md",), *, sealed_prompt: str = PROMPT
+    repos: dict[str, Any],
+    allowed: Sequence[str] = ("docs/ISSUE_AGENT_CANARY.md",),
+    *,
+    sealed_prompt: str = PROMPT,
+    adaptive_delivery=None,
 ) -> tuple[Ledger, bytes]:
     ledger = Ledger(repos)
-    bundle = handoff_bundle(sealed_prompt)
+    adaptive_lineage = {}
+    if adaptive_delivery is None:
+        bundle = handoff_bundle(sealed_prompt)
+    else:
+        units = []
+        for unit in adaptive_delivery.units:
+            artifact = unit.compilation.orchestration.build_result.prompt_artifact
+            assert artifact is not None
+            units.append(
+                {
+                    "handoff_document": serialize_prompt_automation_handoff(unit.envelope),
+                    "prompt_artifact_id": artifact.artifact_id,
+                    "prompt": artifact.content,
+                }
+            )
+        bundle = state.canonical_json(
+            {
+                "schema_version": "hunter-issue-agent-handoff-bundle-v2",
+                "authorization_id": AUTH,
+                "manifest": adaptive_delivery.manifest,
+                "units": units,
+            }
+        )
+        first = adaptive_delivery.manifest["units"][0]
+        adaptive_lineage = {
+            **{k: first[k] for k in ("build_record_id", "envelope_id", "prompt_artifact_id")},
+            "prompt_sha256": adaptive_delivery.manifest_sha256,
+            "adaptive_plan_sha256": adaptive_delivery.manifest_sha256,
+            "adaptive_unit_count": len(adaptive_delivery.units),
+            "adaptive_required_rule_count": len(adaptive_delivery.manifest["required_rules"]),
+        }
     handoff_sha = state.sha256_hex(bundle)
     task_scope = {
         "task_id": AUTH,
@@ -214,6 +248,7 @@ def authorize(
                 "source_handling_record_ids": ["sh-1"],
                 "reconstruction": "EXACT_RECONSTRUCTION_UNAVAILABLE",
                 "reconstruction_reason": "NO_CONFIDENTIAL_DURABLE_STORE",
+                **adaptive_lineage,
             },
             "handoff_artifact": _artifact(envelope, 11),
         },
@@ -1618,3 +1653,84 @@ def test_result_contract_diagnostic_is_closed_category(message: str, expected: s
     assert category == expected
     assert "secret" not in category.lower()
     assert "/" not in category
+
+
+def test_532_runtime_capacity_refuses_substitute_or_missing_evidence_before_execution():
+    from datetime import UTC, datetime, timedelta
+    from types import SimpleNamespace
+
+    from hunter.evidence_intelligence.smart_prompt_routing import (
+        VerifiedRuntimeCapacity,
+        runtime_engineering_profile,
+        runtime_invocation_digest,
+    )
+
+    argv = ("test-runtime", "--model", "exact-model")
+    assert runtime_invocation_digest(argv) == runtime_invocation_digest(list(argv))
+    assert runtime_invocation_digest(argv) != runtime_invocation_digest(reversed(argv))
+    with pytest.raises(ValueError):
+        runtime_invocation_digest("test-runtime --model exact-model")
+    now = datetime.now(UTC)
+    capacity = VerifiedRuntimeCapacity(
+        model_identity="model@version",
+        runtime_identity="runtime@version",
+        tokenizer_identity="verified-tokenizer@version",
+        context_tokens=100_000,
+        effective_context_tokens=95_000,
+        overhead_tokens=10_000,
+        response_tokens=20_000,
+        tokens_per_utf8_byte_upper_bound=1,
+        evidence_sha256="1" * 64,
+        invocation_sha256=runtime_invocation_digest(argv),
+        observed_at=(now - timedelta(minutes=1)).isoformat(),
+        valid_until=(now + timedelta(minutes=1)).isoformat(),
+    )
+    config = SimpleNamespace(model_argv=argv, runtime_capacity=capacity)
+    assert (
+        roles._verify_runtime_capacity(capacity.document(), config)
+        == runtime_engineering_profile(capacity).profile_identity
+    )
+    with pytest.raises(roles.RoleRefused):
+        roles._verify_runtime_capacity(
+            capacity.document(), SimpleNamespace(model_argv=argv[:-1] + ("substitute",), runtime_capacity=capacity)
+        )
+    with pytest.raises(roles.RoleRefused):
+        roles._verify_runtime_capacity(capacity.document(), SimpleNamespace(model_argv=argv, runtime_capacity=None))
+    with pytest.raises(roles.RoleRefused):
+        roles._verify_runtime_capacity(None, config)
+    with pytest.raises(roles.RoleRefused):
+        roles._verify_runtime_capacity({**capacity.document(), "overhead_tokens": 1}, config)
+
+
+def test_532_validator_replays_each_stage_tree(repos: dict[str, Any]) -> None:
+    import hashlib
+    from dataclasses import replace
+
+    first = core.CandidateFile("first.txt", b"first", hashlib.sha256(b"first").hexdigest(), "100644")
+    second = core.CandidateFile("second.txt", b"second", hashlib.sha256(b"second").hexdigest(), "100644")
+    base = repos["base"]
+    repo = repos["trusted"]
+    identity = core.CommitIdentity("test", "test@example.com", "2026-10-04T12:00:00Z", "stage verification")
+    result = core.ValidatedReplacementResult(AUTH, REPOSITORY, "issue-520", base, (first, second), "a" * 64, False)
+    first_commit = core.build_unsigned_candidate_commit(
+        repo, validated=replace(result, files=(first,)), identity=identity
+    )
+    final_commit = core.build_unsigned_candidate_commit(repo, validated=result, identity=identity)
+    base_tree = core.candidate_tree(repo, base)
+    first_tree = core.candidate_tree(repo, first_commit)
+    final_tree = core.candidate_tree(repo, final_commit)
+    receipts = [
+        {"before_tree": base_tree, "after_tree": first_tree, "changed_paths": [first.path]},
+        {"before_tree": first_tree, "after_tree": final_tree, "changed_paths": [second.path]},
+    ]
+    delivery = {"base_tree": base_tree, "final_tree": final_tree, "unit_receipts": receipts}
+    roles._verify_adaptive_tree_chain(repo, result, delivery, identity)
+    forged = {
+        **delivery,
+        "unit_receipts": [
+            {**receipts[0], "after_tree": "e" * 40},
+            {**receipts[1], "before_tree": "e" * 40},
+        ],
+    }
+    with pytest.raises(roles.RoleRefused, match="TRANSPORT_INTEGRITY_FAILED"):
+        roles._verify_adaptive_tree_chain(repo, result, forged, identity)

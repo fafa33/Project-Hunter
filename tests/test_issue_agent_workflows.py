@@ -371,7 +371,13 @@ def test_only_the_admitted_fallback_runs_on_the_self_hosted_host() -> None:
     assert job_secrets(job) == {"HUNTER_ISSUE_AGENT_FALLBACK_HANDOFF_KEY"}
     commands = " ".join(str(step.get("run", "")) for step in steps(job))
     assert "execute-fallback" in commands and "device" not in commands.lower()
-    assert any(step.get("if") == "always()" and "hunter-fallback/work" in str(step.get("run")) for step in steps(job))
+    cleanup = next(step for step in steps(job) if "hunter-fallback/work" in str(step.get("run")))
+    assert "always()" in cleanup["if"] and "steps.upload-checkpoint.outcome == 'success'" in cleanup["if"]
+    assert "steps.upload-result.outcome == 'success'" in cleanup["if"]
+    assert "WORKROOT_ID" in cleanup["run"] and "find " not in cleanup["run"]
+    checkpoint = next(step for step in steps(job) if step.get("id") == "upload-checkpoint")
+    assert checkpoint["with"]["path"] == "${{ runner.temp }}/checkpoint.sealed"
+    assert list(steps(job)).index(checkpoint) < list(steps(job)).index(cleanup)
 
 
 def test_fallback_mac_uses_preprovisioned_python_without_hosted_toolcache() -> None:
@@ -435,12 +441,31 @@ def test_role_tokens_are_minimal() -> None:
 
 
 def test_knowledge_workflow_refuses_fork_origin_workflow_runs() -> None:
-    workflow = load("hunter-issue-agent-knowledge.yml")
-    job = workflow["jobs"]["knowledge-ingest"]
+    job = load("hunter-issue-agent-knowledge.yml")["jobs"]["knowledge-ingest"]
     condition = str(job["if"])
+    parsed_events = yaml.load((WORKFLOWS / "hunter-issue-agent-knowledge.yml").read_text(), Loader=yaml.BaseLoader)[
+        "on"
+    ]
+    assert "pull_request_target" not in parsed_events
+    assert "github.event_name == 'workflow_run'" in condition
+    assert "github.event_name == 'schedule'" in condition
+    assert parsed_events["schedule"] == [{"cron": "3,18,33,48 * * * *"}]
+    assert "github.event_name == 'workflow_dispatch'" in condition
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in condition
+
+
+def test_knowledge_bootstrap_manual_gate_is_exact_and_owner_authenticated() -> None:
+    workflow = load("hunter-issue-agent-knowledge.yml")
+    condition = str(workflow["jobs"]["knowledge-ingest"]["if"])
     parsed = yaml.load((WORKFLOWS / "hunter-issue-agent-knowledge.yml").read_text(), Loader=yaml.BaseLoader)["on"]
-    assert set(parsed) == {"workflow_dispatch"}
+    assert set(parsed) == {"workflow_dispatch", "workflow_run", "schedule"}
     assert set(parsed["workflow_dispatch"]["inputs"]) == {"pr", "replay_pr737", "expected_head", "expected_base"}
+    # The existing lightweight evaluator has no array-index or numeric-order grammar.
+    # Isolate the actual manual disjunct and common outer predicates; the automatic
+    # disjuncts are covered by their own event and shell contracts.
+    prefix = condition.split("((github.event_name == 'workflow_run'", 1)[0]
+    manual = condition.rsplit("(github.event_name == 'workflow_dispatch' &&", 1)[1]
+    condition = prefix + "(github.event_name == 'workflow_dispatch' &&" + manual.removesuffix(")")
     base = "b" * 40
     gh = {
         "ref": "refs/heads/main",
@@ -449,20 +474,30 @@ def test_knowledge_workflow_refuses_fork_origin_workflow_runs() -> None:
         "run_attempt": 1,
         "actor": "fafa33",
         "triggering_actor": "fafa33",
+        "actor_id": "34549283",
+        "repository_owner_id": "34549283",
         "sha": base,
-        "event": {"repository": {"owner": {"login": "fafa33"}}},
+        "event": {"repository": {"owner": {"id": 34549283, "login": "fafa33"}}, "sender": {"id": 34549283}},
     }
     inputs = {"pr": 863, "expected_head": "a" * 40, "expected_base": base, "replay_pr737": False}
     assert evaluate(condition, {"github": gh, "inputs": inputs})
     for key, value in (
-        ("actor", "other"),
-        ("triggering_actor", "other"),
+        ("actor_id", "999"),
+        ("repository_owner_id", "999"),
+        ("actor_id", ""),
+        ("repository_owner_id", ""),
+        ("event", {"repository": {"owner": {"id": 34549283}}, "sender": {"id": 999}}),
+        ("event", {"repository": {"owner": {"id": 999}}, "sender": {"id": 34549283}}),
         ("run_attempt", 2),
         ("event_name", "schedule"),
         ("event_name", "workflow_run"),
         ("ref", "refs/heads/foreign"),
+        ("repository", "foreign/Project-Hunter"),
     ):
         assert not evaluate(condition, {"github": gh | {key: value}, "inputs": inputs})
+    assert not evaluate(
+        condition, {"github": gh | {"actor_id": "", "repository_owner_id": "", "event": {}}, "inputs": inputs}
+    )
     for key, value in (
         ("pr", 824),
         ("pr", 836),
@@ -483,7 +518,13 @@ def test_content_processing_jobs_run_exactly_control_sha() -> None:
 
 def test_every_lifecycle_job_goes_through_the_fail_closed_entry_point() -> None:
     for name in (LIFECYCLE, "hunter-issue-agent-reconcile.yml", "hunter-issue-agent-knowledge.yml"):
-        for job_id, job in load(name)["jobs"].items():
+        workflow = load(name)
+        for job_id, job in workflow["jobs"].items():
+            if name == "hunter-issue-agent-knowledge.yml" and job_id == "canonicalization-wake":
+                # This is not an execution entry point: only the exact, authority-free
+                # native notification contract may take this branch.
+                assert_b4_notification_only(workflow)
+                continue
             if name == LIFECYCLE and job_id == "scope-admission":
                 assert job.get("environment") is None
                 assert job.get("permissions") == {}
@@ -618,7 +659,23 @@ def test_resolve_finding_is_event_driven_for_pr_review_lifecycle() -> None:
     job = document["jobs"]["resolve-finding"]
     assert job["name"] == "resolve-finding"
     assert job["permissions"]["pull-requests"] == "write"
-    assert "scripts/hunter_issue_agent_lifecycle.py resolve-finding" in str(job["steps"])
+    assert job["permissions"]["actions"] == "read"
+    assert "schedule" not in triggers and triggers["workflow_run"]["workflows"] == ["Hunter / Issue Agent Knowledge"]
+    assert "github.event.workflow_run.run_attempt == 1" in job["if"]
+    assert "scripts/hunter_issue_agent_lifecycle.py resolve-finding --native-event" in str(job["steps"])
+    for name in ("reconcile", "remediate"):
+        control_job = document["jobs"][name]
+        assert "github.event_name == 'workflow_dispatch'" in control_job["if"]
+        assert "github.repository == 'fafa33/Project-Hunter'" in control_job["if"]
+        assert "github.ref == 'refs/heads/main'" in control_job["if"]
+        checkout = next(
+            step for step in control_job["steps"] if str(step.get("uses", "")).startswith("actions/checkout@")
+        )
+        assert checkout["with"] == {
+            "repository": "fafa33/Project-Hunter",
+            "ref": "${{ github.sha }}",
+            "persist-credentials": False,
+        }
 
 
 def test_resolve_finding_publishes_scoped_reconcile_identity_without_dispatch() -> None:
@@ -630,7 +687,7 @@ def test_resolve_finding_publishes_scoped_reconcile_identity_without_dispatch() 
     resolve_body = lifecycle.split("def cmd_resolve(", 1)[1].split("\ndef cmd_resume_bind(", 1)[0]
     assert 'github.dispatch("hunter-merge-readiness.yml"' not in resolve_body
     assert "_output(resolved_pr_numbers=" in resolve_body
-    assert "scheduled sweep remains recovery" in resolve_body
+    assert "explicit bounded recovery remains available" in resolve_body
     assert "resolved_proofs.append(proof)" in resolve_body
     workflow = (root / ".github/workflows/hunter-issue-agent-reconcile.yml").read_text()
     resolve_job = workflow.split("  resolve-finding:", 1)[1].split("    steps:", 1)[0]
@@ -872,21 +929,35 @@ def test_the_hgcc_credential_reaches_only_the_publish_step_and_never_the_push_or
 
 
 def test_knowledge_event_rejects_nonterminal_or_untrusted_sources_before_runner():
-    """Sealed one-shot Bootstrap uses only the existing main Writer and no additional authority."""
     workflow = load("hunter-issue-agent-knowledge.yml")
-    assert set(workflow[True]) == {"workflow_dispatch"}
     assert workflow["permissions"] == {}
-    assert set(workflow["jobs"]) == {"knowledge-ingest"}
+    assert set(workflow["jobs"]) == {"knowledge-ingest", "canonicalization-wake"}
     job = workflow["jobs"]["knowledge-ingest"]
     assert job["environment"] == "hunter-issue-agent-control"
     assert job["permissions"] == {"contents": "write", "actions": "read", "checks": "write", "pull-requests": "read"}
     expression = job["if"]
-    assert "github.repository == 'fafa33/Project-Hunter'" in expression
+    assert "github.event.workflow_run.conclusion == 'success'" in expression
+    assert "github.event.workflow_run.pull_requests[0].number > 0" in expression
+    assert "github.event.workflow_run.pull_requests[1] == null" in expression
+    assert "github.event.workflow_run.pull_requests[0].head.sha == github.event.workflow_run.head_sha" in expression
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in expression
+    assert set(workflow[True]["workflow_run"]["workflows"]) == {
+        "Hunter Knowledge Learning",
+        "Hunter Automatic Canonicalization",
+        "Hunter / Trusted Preflight Upgrade",
+    }
+    assert "github.event.workflow_run.path == '.github/workflows/hunter-knowledge-learning.yml'" in expression
+    assert "github.event.workflow_run.path == '.github/workflows/hunter-canonicalization-auto.yml'" in expression
+    assert "github.event.workflow_run.run_attempt == 1" in expression
+    assert "github.event_name == 'schedule'" in expression
     assert "github.event_name == 'workflow_dispatch'" in expression
-    assert "github.actor == github.event.repository.owner.login" in expression
-    assert "github.triggering_actor == github.actor" in expression
+    assert "github.repository == 'fafa33/Project-Hunter'" in expression
+    assert "github.actor_id == github.repository_owner_id" in expression
+    assert "github.event.sender.id == github.repository_owner_id" in expression
+    assert "github.event.repository.owner.id == github.repository_owner_id" in expression
     assert "github.run_attempt == '1'" in expression
     assert "inputs.expected_base == github.sha" in expression
+    assert expression.count("!inputs.expected_head && !inputs.expected_base") >= 2
     checkout = next(step for step in job["steps"] if step.get("name") == "Checkout trusted main")
     assert checkout["with"] == {"ref": "${{ github.sha }}", "persist-credentials": False}
 
@@ -897,3 +968,124 @@ def test_knowledge_install_uses_locked_wheels_and_offline_project_build():
     wheels, project = install["run"].strip().splitlines()
     assert "--require-hashes --only-binary=:all: -r requirements/trusted-preflight-lock.txt" in wheels
     assert "--no-index --no-deps --no-build-isolation ." in project
+
+
+def assert_b4_notification_only(workflow: Mapping[str, Any]) -> None:
+    """Closed finite contract: no alternate runner, inherited env, actions or command."""
+    assert workflow.get("permissions") == {}
+    assert "env" not in workflow and "defaults" not in workflow
+    job = workflow["jobs"]["canonicalization-wake"]
+    condition = (
+        "github.event_name == 'workflow_run' && "
+        "needs.knowledge-ingest.outputs.canonicalization_wake == 'true' && "
+        "github.event.workflow_run.name == 'Hunter Automatic Canonicalization' && "
+        "github.event.workflow_run.path == '.github/workflows/hunter-canonicalization-auto.yml' && "
+        "github.event.workflow_run.conclusion == 'success' && "
+        "github.event.workflow_run.run_attempt == 1 && github.run_attempt == 1 && "
+        "github.event.workflow_run.head_repository.full_name == github.repository"
+    )
+    # No shell interpolation of untrusted data; exactly three numeric event IDs,
+    # no credential reads, subprocess or checkout, one bounded Unix socket send,
+    # and an exact durable acknowledgement. Any extra executable step is refused.
+    notification = r"""/usr/bin/python3 - <<'PYWAKE'
+import os, re, socket
+parts = [os.environ["SOURCE_RUN"], os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"]]
+if not all(re.fullmatch(r"[1-9][0-9]{0,17}", p) for p in parts) or parts[2] != "1":
+    raise SystemExit("invalid native wake identity")
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+    client.settimeout(10)
+    client.connect("/Users/Shared/hunter-canonicalization-wake/notify.sock")
+    client.sendall((" ".join(parts) + "\n").encode("ascii"))
+    client.shutdown(socket.SHUT_WR)
+    if client.makefile("rb").readline(32) != b"ACCEPTED\n":
+        raise SystemExit("owner Authority did not acknowledge durable wake")
+PYWAKE
+"""
+    assert job == {
+        "name": "canonicalization-wake-${{ github.event.workflow_run.id }}",
+        "needs": "knowledge-ingest",
+        "if": condition,
+        "runs-on": ["self-hosted", "macOS", "hunter-reviewer"],
+        "permissions": {},
+        "timeout-minutes": 2,
+        "steps": [
+            {
+                "name": "Notify existing owner Workspace Authority without credentials",
+                "env": {"SOURCE_RUN": "${{ github.event.workflow_run.id }}"},
+                "run": notification,
+            }
+        ],
+    }
+
+
+def test_b4_wake_job_is_notification_only() -> None:
+    assert_b4_notification_only(load("hunter-issue-agent-knowledge.yml"))
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "write-permission",
+        "ambient-token",
+        "checkout",
+        "writer-script",
+        "extra-job-env",
+        "workflow-env",
+        "workflow-defaults",
+        "missing-ingest",
+        "untrusted-run",
+        "replay-attempt",
+        "network-socket",
+        "forged-ack",
+        "credential-read",
+        "publication-command",
+        "extra-action",
+        "changed-run-identity",
+        "unbounded-timeout",
+    ],
+)
+def test_b4_wake_job_rejects_authority_or_contract_expansion(mutation: str) -> None:
+    workflow = load("hunter-issue-agent-knowledge.yml")
+    job = workflow["jobs"]["canonicalization-wake"]
+    step = job["steps"][0]
+    if mutation == "write-permission":
+        job["permissions"] = {"contents": "write"}
+    elif mutation == "ambient-token":
+        step["env"]["GITHUB_TOKEN"] = "${{ github.token }}"
+    elif mutation == "checkout":
+        job["steps"].append({"uses": "actions/checkout@v4"})
+    elif mutation == "writer-script":
+        step["run"] += "python scripts/hunter_issue_agent_lifecycle.py publish\n"
+    elif mutation == "extra-job-env":
+        job["env"] = {"WRITER": "${{ vars.WRITER }}"}
+    elif mutation == "workflow-env":
+        workflow["env"] = {"GITHUB_TOKEN": "${{ github.token }}"}
+    elif mutation == "workflow-defaults":
+        workflow["defaults"] = {"run": {"shell": "custom {0}"}}
+    elif mutation == "missing-ingest":
+        job["needs"] = []
+    elif mutation == "untrusted-run":
+        job["if"] = job["if"].replace(
+            "github.event.workflow_run.head_repository.full_name == github.repository", "true"
+        )
+    elif mutation == "replay-attempt":
+        job["if"] = job["if"].replace("github.event.workflow_run.run_attempt == 1", "true")
+    elif mutation == "network-socket":
+        step["run"] = step["run"].replace("socket.AF_UNIX", "socket.AF_INET")
+    elif mutation == "forged-ack":
+        step["run"] = step["run"].replace('!= b"ACCEPTED\\n"', '== b"ACCEPTED\\n"')
+    elif mutation == "credential-read":
+        step["run"] = step["run"].replace("import os, re, socket", "import os, re, socket\nprint(os.environ)")
+    elif mutation == "publication-command":
+        step["run"] += "git push origin HEAD:main\n"
+    elif mutation == "extra-action":
+        job["steps"].append({"uses": "actions/github-script@v8"})
+    elif mutation == "changed-run-identity":
+        step["env"]["SOURCE_RUN"] = "${{ github.run_id }}"
+    elif mutation == "unbounded-timeout":
+        step["run"] = step["run"].replace("client.settimeout(10)", "client.settimeout(None)")
+    else:
+        raise AssertionError(mutation)
+    assert workflow != load("hunter-issue-agent-knowledge.yml")
+    with pytest.raises(AssertionError):
+        assert_b4_notification_only(workflow)

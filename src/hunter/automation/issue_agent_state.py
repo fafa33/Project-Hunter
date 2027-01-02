@@ -25,7 +25,6 @@ indefinite observation as a negative fact, and it never re-dispatches the model.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -37,15 +36,36 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Final
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from hunter.automation.issue_agent_fallback_policy import FallbackEvidence, permit_codex_fallback
+from hunter.record_signing import (
+    STATE_SIGNATURE_DOMAIN as STATE_SIGNATURE_DOMAIN,
+)
+from hunter.record_signing import (
+    LedgerCorruptError as LedgerCorruptError,
+)
+from hunter.record_signing import (
+    LedgerError as LedgerError,
+)
+from hunter.record_signing import (
+    canonical_json as canonical_json,
+)
+from hunter.record_signing import (
+    public_key_id as public_key_id,
+)
+from hunter.record_signing import (
+    sha256_hex as sha256_hex,
+)
+from hunter.record_signing import (
+    sign_record as sign_record,
+)
+from hunter.record_signing import (
+    verify_record_signature as verify_record_signature,
+)
 
 RECORD_SCHEMA_VERSION: Final = "hunter-issue-agent-execution-record-v1"
 INDEX_SCHEMA_VERSION: Final = "hunter-issue-agent-index-v1"
-STATE_SIGNATURE_DOMAIN: Final = "hunter-issue-agent-state-v1"
 LEDGER_REF_PREFIX: Final = "refs/heads/hunter-state/v1/"
 MAX_RECORD_BYTES: Final = 64 * 1024
 _MAX_DEPTH: Final = 6
@@ -186,18 +206,8 @@ PUBLICATION_REFUSAL_CODES: Final = frozenset(
 )
 
 
-class LedgerError(RuntimeError):
-    """Base class. Every subclass is a fail-closed refusal, never a permissive default."""
-
-
 class LedgerSchemaError(LedgerError):
     """A record or index is outside the closed schema."""
-
-
-class LedgerCorruptError(LedgerError):
-    """The chain does not verify; the Issue freezes as ``STATE_CORRUPT``."""
-
-    freeze_code = "STATE_CORRUPT"
 
 
 class AnchorIntegrityError(LedgerError):
@@ -213,22 +223,10 @@ class LedgerConflictError(LedgerError):
 # --- canonical encoding and identities ---------------------------------------------------------------
 
 
-def canonical_json(value: object) -> bytes:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
-
-
-def sha256_hex(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 def record_digest(record: Mapping[str, Any]) -> str:
     """The digest the next record's ``prev_record_sha256`` must carry (signature included)."""
 
     return sha256_hex(canonical_json(record))
-
-
-def public_key_id(public_key: Ed25519PublicKey) -> str:
-    return sha256_hex(public_key.public_bytes(Encoding.Raw, PublicFormat.Raw))
 
 
 def execution_identity(
@@ -464,6 +462,12 @@ def fallback_result_artifact_name(authorization_id: str) -> str:
     return f"hunter-ia-result-fb-{authorization_digest(authorization_id)}"
 
 
+def stage_checkpoint_artifact_name(authorization_id: str, stage_index: int) -> str:
+    if type(stage_index) is not int or stage_index < 1:
+        raise LedgerSchemaError("invalid stage index")
+    return f"hunter-ia-checkpoint-{authorization_digest(authorization_id)}-{stage_index}"
+
+
 def fallback_handoff_artifact_name(authorization_id: str) -> str:
     return f"hunter-ia-handoff-fb-{authorization_digest(authorization_id)}"
 
@@ -560,6 +564,8 @@ _SIGNATURE = _object(
         "value": _pattern(_SIG),
     }
 )
+
+
 EVIDENCE_SCHEMAS: Final[Mapping[str, Validator]] = {
     AUTHORIZED: _object(
         {
@@ -605,7 +611,13 @@ EVIDENCE_SCHEMAS: Final[Mapping[str, Validator]] = {
                     "source_handling_record_ids": _list(_pattern(_IDENT), maximum=64),
                     "reconstruction": _exact("EXACT_RECONSTRUCTION_UNAVAILABLE"),
                     "reconstruction_reason": _exact("NO_CONFIDENTIAL_DURABLE_STORE"),
-                }
+                },
+                optional={
+                    "adaptive_plan_sha256": SHA64,
+                    "adaptive_unit_count": POSITIVE,
+                    "adaptive_required_rule_count": POSITIVE,
+                    "adaptive_execution": _exact("staged-v1"),
+                },
             ),
             "handoff_artifact": _ARTIFACT,
         },
@@ -759,6 +771,17 @@ _RESUME_REQUESTED = _object(
     {"stage": _enum(RESUME_STAGES), "nonce": SHA64, "attempt": POSITIVE, "dispatched_at": TIMESTAMP}
 )
 _RESUME_BOUND = _object({"nonce": SHA64, "run_id": POSITIVE})
+_STAGE_CHECKPOINT = _object(
+    {
+        "nonce": SHA64,
+        "stage_index": POSITIVE,
+        "plan_sha256": SHA64,
+        "checkpoint_artifact": _ARTIFACT,
+        "checkpoint_plaintext_sha256": SHA64,
+        "executor_job_id": POSITIVE,
+        "attestation_sha256": SHA64,
+    }
+)
 _RESUME_ABANDONED = _object({"nonce": SHA64, "reason": _enum({"run_concluded_without_output"})})
 _INDEX = _object(
     {
@@ -783,7 +806,7 @@ _INDEX = _object(
 )
 _RECORD_BASE: Final[Mapping[str, Validator]] = {
     "schema_version": _exact(RECORD_SCHEMA_VERSION),
-    "kind": _enum({"transition", "resume_requested", "resume_bound", "resume_abandoned"}),
+    "kind": _enum({"transition", "resume_requested", "resume_bound", "resume_abandoned", "stage_checkpoint"}),
     "record_seq": _int(0),
     "prev_record_sha256": _optional(SHA64),
     "recorded_at": TIMESTAMP,
@@ -820,6 +843,8 @@ def validate_record_schema(record: object) -> dict[str, Any]:
         _RESUME_REQUESTED(evidence, "record.evidence[resume_requested]")
     elif kind == "resume_bound":
         _RESUME_BOUND(evidence, "record.evidence[resume_bound]")
+    elif kind == "stage_checkpoint":
+        _STAGE_CHECKPOINT(evidence, "record.evidence[stage_checkpoint]")
     else:
         _RESUME_ABANDONED(evidence, "record.evidence[resume_abandoned]")
     return record
@@ -833,52 +858,6 @@ def validate_index_schema(index: object) -> dict[str, Any]:
 
 
 # --- signing -------------------------------------------------------------------------------------------
-
-
-def _unsigned(record: Mapping[str, Any]) -> dict[str, Any]:
-    return {key: value for key, value in record.items() if key != "signature"}
-
-
-def sign_record(
-    unsigned: Mapping[str, Any], private_key: Ed25519PrivateKey, *, domain: str = STATE_SIGNATURE_DOMAIN
-) -> dict[str, Any]:
-    """Return the record with its K_STATE signature over the canonical unsigned bytes."""
-
-    body = _unsigned(unsigned)
-    value = private_key.sign(_signature_prefix(domain) + canonical_json(body)).hex()
-    signature = {
-        "alg": "ed25519",
-        "key_id": public_key_id(private_key.public_key()),
-        "domain": domain,
-        "value": value,
-    }
-    return {**body, "signature": signature}
-
-
-def _signature_prefix(domain: str) -> bytes:
-    return (domain + "\x00").encode("utf-8")
-
-
-def verify_record_signature(
-    record: Mapping[str, Any],
-    pinned_keys: Mapping[str, Ed25519PublicKey],
-    *,
-    domain: str = STATE_SIGNATURE_DOMAIN,
-) -> None:
-    signature = record.get("signature")
-    if not isinstance(signature, dict):
-        raise LedgerCorruptError("record is unsigned")
-    if signature.get("domain") != domain:
-        raise LedgerCorruptError("record is signed for another ledger domain")
-    key = pinned_keys.get(str(signature.get("key_id")))
-    if key is None:
-        raise LedgerCorruptError("record signer key is not pinned")
-    try:
-        key.verify(
-            bytes.fromhex(str(signature.get("value"))), _signature_prefix(domain) + canonical_json(_unsigned(record))
-        )
-    except (InvalidSignature, ValueError):
-        raise LedgerCorruptError("record signature does not verify") from None
 
 
 # --- trust roots, provenance, anchor -------------------------------------------------------------------
@@ -967,6 +946,19 @@ class AuthorizationView:
     evidence: dict[str, dict[str, Any]]
     pending_resume: dict[str, Any] | None = None
     resume_attempts: dict[str, int] | None = None
+
+    @property
+    def staged_execution(self) -> bool:
+        return self.evidence.get(AUTHORIZED, {}).get("lineage", {}).get("adaptive_execution") == "staged-v1"
+
+    @property
+    def stage_checkpoints(self) -> tuple[dict[str, Any], ...]:
+        return tuple(record["evidence"] for record in self.records if record["kind"] == "stage_checkpoint")
+
+    @property
+    def latest_stage_checkpoint(self) -> dict[str, Any] | None:
+        checkpoints = self.stage_checkpoints
+        return checkpoints[-1] if checkpoints else None
 
     @property
     def terminal(self) -> bool:
@@ -1374,6 +1366,22 @@ def _check_authorized_bindings(record: Mapping[str, Any], view: LedgerView | Non
         raise LedgerCorruptError("execution branch is not derived from the Issue and authorization identity")
     if evidence["base_sha"] != evidence["task_scope"]["base_sha"]:
         raise LedgerCorruptError("bound base differs from the signed TaskScope base")
+    lineage = evidence["lineage"]
+    adaptive_keys = {"adaptive_plan_sha256", "adaptive_unit_count", "adaptive_required_rule_count"}
+    actual_adaptive = adaptive_keys.intersection(lineage)
+    if "adaptive_execution" in lineage and actual_adaptive != adaptive_keys:
+        raise LedgerCorruptError("staged execution requires the exact adaptive authorization lineage")
+    if actual_adaptive and (
+        actual_adaptive != adaptive_keys
+        or lineage["adaptive_plan_sha256"] != lineage["prompt_sha256"]
+        or not 1
+        <= lineage["adaptive_unit_count"]
+        <= len(evidence["task_scope"]["allowed_paths"]) * max(1, lineage["adaptive_required_rule_count"])
+    ):
+        raise LedgerCorruptError("incomplete or inconsistent adaptive authorization lineage")
+    # Full manifest is sealed with its prompts, not copied into the public
+    # ledger or allowed to exceed the existing record depth/size bounds. The
+    # executor and validator each verify it against this signed digest.
     if record["recorded_by"]["run_id"] != evidence["authorize_run_id"] or record["recorded_by"]["run_attempt"] != 1:
         raise LedgerCorruptError("AUTHORIZED is not bound to attempt 1 of its own authorize run")
     if record["recorded_by"]["head_sha"] != evidence["control_sha"]:
@@ -1441,6 +1449,14 @@ def _check_cross_bindings(view: AuthorizationView, record: Mapping[str, Any]) ->
             raise LedgerCorruptError("a fallback cause is not agreed by the untrusted hint and the trusted probe")
     if state == RESULT_BOUND and (view.state == FALLBACK_AUTHORIZED) != ("fallback" in evidence):
         raise LedgerCorruptError("a bound result does not match the execution attempt it left")
+    if state == RESULT_BOUND and view.staged_execution:
+        total = view.binding("lineage")["adaptive_unit_count"]
+        if len(view.stage_checkpoints) != total - 1:
+            raise LedgerCorruptError("final result before all predecessor stages were checkpointed")
+        if view.state == FALLBACK_AUTHORIZED:
+            pending = view.pending_resume
+            if pending is None or evidence["result_artifact"]["run_id"] != pending["bound_run_id"]:
+                raise LedgerCorruptError("final result does not belong to the current stage nonce")
     if state == PUBLISHED:
         bound, validated = view.evidence[AUTHORIZED], view.evidence[VALIDATED]
         expected = publication_identity(
@@ -1528,8 +1544,49 @@ def apply_record(
         if role not in RESUME_ROLES or state != current.state:
             raise LedgerCorruptError("resume record does not match the current state or role")
         evidence = record["evidence"]
-        if kind == "resume_requested":
+        if kind == "stage_checkpoint":
+            pending = current.pending_resume
+            if (
+                not current.staged_execution
+                or current.state != FALLBACK_AUTHORIZED
+                or role not in {"bind", "reconcile"}
+                or pending is None
+                or pending["stage"] != "fallback"
+                or pending["bound_run_id"] is None
+                or pending["nonce"] != evidence["nonce"]
+                or pending["bound_run_id"] != evidence["checkpoint_artifact"]["run_id"]
+            ):
+                raise LedgerCorruptError("stage checkpoint does not match the active stage nonce and ownership")
+            prior = current.stage_checkpoints
+            lineage = current.binding("lineage")
+            if (
+                evidence["stage_index"] != len(prior) + 1
+                or evidence["stage_index"] >= lineage["adaptive_unit_count"]
+                or evidence["plan_sha256"] != lineage["adaptive_plan_sha256"]
+                or evidence["checkpoint_artifact"]["recipient_key_id"]
+                != current.binding("fallback")["handoff_artifact"]["recipient_key_id"]
+                or any(
+                    item["checkpoint_artifact"]["artifact_id"] == evidence["checkpoint_artifact"]["artifact_id"]
+                    for item in prior
+                )
+            ):
+                raise LedgerCorruptError("stage checkpoint inventory, recipient or sequence differs")
+            current.pending_resume = None
+        elif kind == "resume_requested":
             stage = evidence["stage"]
+            if (
+                current.staged_execution
+                and stage == "fallback"
+                and role != "owner-decision"
+                and (
+                    role not in {"bind", "reconcile"}
+                    or not current.records
+                    or current.records[-1]["kind"] != "stage_checkpoint"
+                )
+            ):
+                raise LedgerCorruptError(
+                    "staged resume needs initial owner decision or the immediately preceding checkpoint"
+                )
             stage_state, cap = RESUME_STAGES[stage]
             attempts = (current.resume_attempts or {}).get(stage, 0) + 1
             if current.state != stage_state or current.pending_resume is not None:
@@ -1660,9 +1717,7 @@ class GitLedgerStore:
     def remote_head(self, issue_number: int) -> str | None:
         return self.ref_head(ledger_ref(issue_number))
 
-    def read_files(self, ref: str, names: frozenset[str]) -> tuple[str | None, list[tuple[str, dict[str, bytes]]]]:
-        """Read a single first-parent ledger chain whose every commit tree is exactly ``names``."""
-
+    def _read_chain(self, ref: str) -> tuple[str | None, list[str]]:
         head = self.ref_head(ref)
         if head is None:
             return None, []
@@ -1670,15 +1725,64 @@ class GitLedgerStore:
         if self._git("rev-parse", "refs/ledger/read").decode().strip() != head:
             raise LedgerError("ledger head moved during read; retry")
         commits = self._git("rev-list", "--reverse", "--first-parent", head).decode().split()
-        entries: list[tuple[str, dict[str, bytes]]] = []
         for position, commit in enumerate(commits):
             parents = self._git("rev-list", "--parents", "-n", "1", commit).decode().split()[1:]
             if len(parents) != (0 if position == 0 else 1) or (position and parents[0] != commits[position - 1]):
                 raise LedgerCorruptError("ledger commit lineage is not a single first-parent chain")
+        return head, commits
+
+    def read_files(self, ref: str, names: frozenset[str]) -> tuple[str | None, list[tuple[str, dict[str, bytes]]]]:
+        """Read a single first-parent ledger chain whose every commit tree is exactly ``names``."""
+        head, commits = self._read_chain(ref)
+        entries: list[tuple[str, dict[str, bytes]]] = []
+        for commit in commits:
             if set(self._git("ls-tree", "--name-only", commit).decode().split()) != set(names):
                 raise LedgerCorruptError("ledger commit tree differs from the closed layout")
             entries.append((commit, {name: self._git("cat-file", "blob", f"{commit}:{name}") for name in names}))
         return head, entries
+
+    def read_knowledge_files(
+        self, consume: Callable[[bytes, Callable[[Mapping[str, int]], dict[str, bytes]]], None]
+    ) -> str | None:
+        """Replay the existing knowledge chain; load attachments only after its Reader verifies the manifest.
+
+        The trusted Reader determines exact names and byte lengths from the authenticated record. No
+        attachment paths are taken directly from an unverified tree; ordinary Issue/source ledgers
+        retain their fixed layout. Every blob and manifest belongs to the same immutable commit.
+        """
+        head, commits = self._read_chain(f"{LEDGER_REF_PREFIX}knowledge")
+        for commit in commits:
+            self._consume_knowledge_commit(commit, consume)
+        return head
+
+    def _consume_knowledge_commit(
+        self, commit: str, consume: Callable[[bytes, Callable[[Mapping[str, int]], dict[str, bytes]]], None]
+    ) -> None:
+        tree: dict[str, tuple[str, int]] = {}
+        for entry in self._git("ls-tree", "-l", "-z", commit).split(b"\x00"):
+            if not entry:
+                continue
+            try:
+                metadata, name_bytes = entry.split(b"\t", 1)
+                mode, kind, oid, size = metadata.split()
+                name = name_bytes.decode("ascii")
+                if mode != b"100644" or kind != b"blob" or name in tree:
+                    raise ValueError("nonregular or duplicate member")
+                tree[name] = (oid.decode("ascii"), int(size))
+            except (ValueError, UnicodeError):
+                raise LedgerCorruptError("knowledge commit has an invalid blob layout") from None
+        record_entry = tree.get("record.json")
+        if record_entry is None or not 0 < record_entry[1] <= MAX_RECORD_BYTES:
+            raise LedgerCorruptError("knowledge record missing or exceeds its size bound")
+
+        def load_attachments(expected: Mapping[str, int]) -> dict[str, bytes]:
+            if set(tree) != {"record.json", *expected} or "record.json" in expected:
+                raise LedgerCorruptError("knowledge commit tree differs from the closed layout")
+            if any(tree[name][1] != length for name, length in expected.items()):
+                raise LedgerCorruptError("knowledge attachment size mismatch")
+            return {name: self._git("cat-file", "blob", tree[name][0]) for name in expected}
+
+        consume(self._git("cat-file", "blob", record_entry[0]), load_attachments)
 
     def read(self, issue_number: int) -> tuple[str | None, list[LedgerEntry]]:
         head, raw = self.read_files(ledger_ref(issue_number), frozenset({"record.json", "index.json"}))
@@ -1797,6 +1901,7 @@ class Facts:
     #: ADR 0041 F8: the primary job's gateway refusal evidence. Untrusted; it only completes an armed canary.
     executor_canary_refusal: Mapping[str, Any] | None = None
     result_artifacts: tuple[ArtifactFact, ...] | _Unknown = UNKNOWN
+    checkpoint_artifacts: tuple[ArtifactFact, ...] | _Unknown = UNKNOWN
     receipt: Mapping[str, Any] | None | _Unknown = UNKNOWN
     remote_branch_head: str | None | _Unknown = UNKNOWN
     remote_head_conforms: bool | _Unknown = UNKNOWN
@@ -1936,6 +2041,8 @@ def _fallback_decision(view: AuthorizationView, facts: Facts) -> Decision:
 
     pending = view.pending_resume
     if pending is None:
+        if view.staged_execution and view.records and view.records[-1]["kind"] == "stage_checkpoint":
+            return Decision("resume", stage="fallback", reason="signed stage checkpoint permits the next exact stage")
         return Decision("noop", reason="fallback awaits the owner's explicit approval or rejection")
     status = facts.resume_run_status
     if status is UNKNOWN or status == "active":
@@ -1953,10 +2060,39 @@ def _fallback_decision(view: AuthorizationView, facts: Facts) -> Decision:
     second = [a for a in facts.result_artifacts if a.name == fallback_result_artifact_name(view.authorization_id)]
     if primary or len(second) > 1:
         return Decision("fail", code="TRANSPORT_INTEGRITY_FAILED", reason="a result other than one fallback result")
+    if view.staged_execution:
+        checkpoints = facts.checkpoint_artifacts
+        if not isinstance(checkpoints, tuple):
+            return Decision("noop", reason="checkpoint artifact facts unknown")
+        stage_index = len(view.stage_checkpoints) + 1
+        total = view.binding("lineage")["adaptive_unit_count"]
+        if checkpoints:
+            expected_name = stage_checkpoint_artifact_name(view.authorization_id, stage_index)
+            if (
+                facts.executor_advisory_code is not None
+                or len(checkpoints) != 1
+                or second
+                or stage_index >= total
+                or checkpoints[0].name != expected_name
+                or checkpoints[0].expired
+                or facts.executor_conclusion != "success"
+            ):
+                return Decision("fail", code="TRANSPORT_INTEGRITY_FAILED", reason="invalid stage checkpoint artifact")
+            return Decision("checkpoint", evidence_hint={"artifact_id": checkpoints[0].artifact_id})
+        if second and (
+            stage_index != total or facts.executor_advisory_code is not None or facts.executor_conclusion != "success"
+        ):
+            return Decision("fail", code="TRANSPORT_INTEGRITY_FAILED", reason="invalid final stage result")
     if len(second) == 1:
         if second[0].expired:
             return Decision("fail", code="RESULT_TRANSPORT_EXPIRED")
         return Decision("transition", target_state=RESULT_BOUND, evidence_hint={"artifact_id": second[0].artifact_id})
+    if (
+        view.staged_execution
+        and view.stage_checkpoints
+        and facts.executor_advisory_code in {"MODEL_TIMEOUT", "PROVIDER_QUOTA", "PROVIDER_UNAVAILABLE"}
+    ):
+        return Decision("abandon_resume", stage="fallback", reason="resume from last signed stage checkpoint")
     if facts.executor_advisory_code == "FALLBACK_SESSION_NOT_STARTED" or facts.executor_conclusion in (None, "skipped"):
         return Decision("abandon_resume", stage="fallback", reason="run_concluded_without_output")
     return _executor_failure(facts)

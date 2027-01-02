@@ -307,35 +307,6 @@ def test_workflow_pending_is_non_success_and_verified_state_is_required(tmp_path
     assert output.read_text() == "state=success\n"
 
 
-def test_recovery_is_wired_into_existing_trusted_event_and_schedule():
-    from pathlib import Path
-
-    import yaml
-
-    root = Path(__file__).resolve().parents[1]
-    source = (root / ".github/workflows/hunter-governance-reconcile.yml").read_text()
-    workflow = yaml.safe_load(source)
-    events = workflow.get("on", workflow.get(True))
-    assert "CodeQL" in events["workflow_run"]["workflows"]
-    assert "CodeQL default setup bridge" not in events["workflow_run"]["workflows"]
-    assert '== "dynamic/github-code-scanning/codeql"' in source
-    assert '== "success"' in source
-    assert events["schedule"] == [{"cron": "3,18,33,48 * * * *"}]
-    assert workflow["permissions"]["actions"] == "write"
-    assert "hunter_codeql_bridge.py --recover" in source
-    assert "refs/heads/" not in str(events.get("pull_request_target", {}))
-    # Keep the trust boundary and permit only the proven no-op agent handoff
-    # to be skipped. CodeQL completion and scheduled recovery must still enter.
-    condition = workflow["jobs"]["reconcile"]["if"]
-    assert condition.startswith("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)")
-    assert "github.event.workflow_run.name == 'Hunter / Issue Agent Reconcile'" in condition
-    assert "github.event.workflow_run.conclusion != 'success'" in condition
-    assert "github.event.workflow_run.name == 'Hunter Governance Review'" in condition
-    assert "github.event.workflow_run.event == 'workflow_run'" in condition
-    assert "github.event.workflow_run.path == '.github/workflows/hunter-governance-review.yml'" in condition
-    assert "!github.event.workflow_run.pull_requests[1].number" in condition
-
-
 def test_completed_bridge_never_reexecutes_analysis_or_reads_processing_history():
     m = module()
     api = API()
@@ -393,7 +364,20 @@ def test_readiness_does_not_hide_unrelated_bridge_failure(monkeypatch):
     monkeypatch.setattr(readiness, "request_json", api)
     monkeypatch.setattr(readiness, "REPO", REPO)
     live = readiness.LiveReadinessObservation(796, api.pr, HEAD)
-    assert live.codeql_evidence is None
+    assert live.codeql_evidence == (
+        "success",
+        "Native CodeQL security policy succeeded",
+    )
+    assert tuple(row["id"] for row in live.required_codeql_runs()) == (api.native["id"],)
+
+    # A bridge selected by the existing live protection still cannot hide its
+    # unrelated application failure behind successful native analysis.
+    pinned = readiness.LiveReadinessObservation(796, api.pr, HEAD)
+    pinned.codeql_publisher_id = module().ACTIONS_APP
+    assert pinned.codeql_evidence is None
+    assert any(
+        row["id"] == api.bridge["id"] and row["conclusion"] == "failure" for row in pinned.required_codeql_runs()
+    )
 
 
 def test_native_security_failure_vetoes_successful_bridge_in_readiness(monkeypatch):
@@ -516,7 +500,11 @@ def test_processed_sarif_cannot_bypass_native_security_verdict(monkeypatch, stat
     if expected != "success":
         assert live.codeql_evidence[0] == expected
     else:
-        assert live.codeql_evidence is None
+        assert live.codeql_evidence == (
+            "success",
+            "Native CodeQL security policy succeeded",
+        )
+        assert tuple(row["id"] for row in live.required_codeql_runs()) == (api.native["id"],)
 
 
 def test_partial_head_does_not_hide_complete_current_merge_evidence():
@@ -529,19 +517,6 @@ def test_partial_head_does_not_hide_complete_current_merge_evidence():
     api.by_ref = {"refs/pull/796/head": partial, "refs/pull/796/merge": complete}
     assert observe(api).state == "success"
     assert len(api.calls) == 6
-
-
-def test_trusted_recovery_has_read_permission_for_code_scanning():
-    from pathlib import Path
-
-    import yaml
-
-    root = Path(__file__).resolve().parents[1]
-    workflow = yaml.safe_load((root / ".github/workflows/hunter-governance-reconcile.yml").read_text())
-    assert workflow["permissions"]["security-events"] == "read"
-    readiness = yaml.safe_load((root / ".github/workflows/hunter-merge-readiness.yml").read_text())
-    assert readiness["permissions"]["security-events"] == "read"
-    assert "checks" not in workflow["permissions"] or workflow["permissions"]["checks"] != "write"
 
 
 def test_missing_consumption_status_cannot_retry_an_executed_attempt():
@@ -772,48 +747,6 @@ def test_recovery_core_reserve_applies_only_before_first_mutation(monkeypatch):
     monkeypatch.setattr(m, "recover", recover)
     assert m.main(["--repository", REPO, "--pr", "796", "--head", HEAD, "--recover", "--core-reserve", "12"]) == 0
     assert calls == [("GET", 12), ("POST", 0), ("GET", 0), ("POST", 0)]
-
-
-def test_scoped_codeql_dispatch_is_single_pr_and_cannot_fall_into_sweep(tmp_path):
-    import os
-    import subprocess
-    from pathlib import Path
-
-    import yaml
-
-    root = Path(__file__).resolve().parents[1]
-    workflow = yaml.safe_load((root / ".github/workflows/hunter-governance-reconcile.yml").read_text())
-    events = workflow.get("on", workflow.get(True))
-    inputs = events["workflow_dispatch"]["inputs"]
-    assert inputs["codeql_pr"]["type"] == inputs["codeql_head"]["type"] == "string"
-    steps = workflow["jobs"]["reconcile"]["steps"]
-    recovery = next(s for s in steps if s.get("id") == "scoped_codeql")
-    refresh = next(s for s in steps if s.get("id") == "reconcile")
-    assert recovery["if"].endswith("(inputs.codeql_pr != '' || inputs.codeql_head != '')")
-    assert refresh["if"] == "steps.scoped_codeql.outcome == 'skipped'"
-    args = tmp_path / "args"
-    fake = tmp_path / "python"
-    fake.write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$ARGS"\n')
-    fake.chmod(0o700)
-    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "ARGS": str(args), "GITHUB_REPOSITORY": REPO}
-    for pr, head in [("847", ""), ("", HEAD), ("847", "../../main"), ("08", HEAD)]:
-        result = subprocess.run(["bash", "-c", recovery["run"]], env={**env, "CODEQL_PR": pr, "CODEQL_HEAD": head})
-        assert result.returncode != 0 and not args.exists()
-    subprocess.run(
-        ["bash", "-c", recovery["run"]],
-        env={**env, "CODEQL_PR": "847", "CODEQL_HEAD": HEAD},
-        check=True,
-    )
-    assert args.read_text().splitlines() == [
-        "scripts/hunter_codeql_bridge.py",
-        "--recover",
-        "--repository",
-        REPO,
-        "--pr",
-        "847",
-        "--head",
-        HEAD,
-    ]
 
 
 def test_bridge_workflow_observes_once_and_pending_is_not_green():

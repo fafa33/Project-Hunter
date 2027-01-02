@@ -24,7 +24,6 @@ from hunter.acquisition import (
 from hunter.acquisition.collector import ProviderCollector
 from hunter.acquisition.configuration import acquisition_config_from_mapping
 from hunter.acquisition.exceptions import AcquisitionRegistryError
-from hunter.cli import main
 
 NOW = datetime(2026, 7, 11, tzinfo=UTC)
 
@@ -163,7 +162,10 @@ def test_retry_cache_incremental_resume_persistence_and_coverage() -> None:
     fixture = provider(fail_times=1)
     pipeline = AcquisitionPipeline(
         repository=repo,
-        config=AcquisitionConfig(retry=RetryConfig(max_attempts=2), cache=CacheConfig(enabled=True, ttl_seconds=300)),
+        config=AcquisitionConfig(
+            retry=RetryConfig(max_attempts=2),
+            cache=CacheConfig(enabled=True, ttl_seconds=300),
+        ),
     )
 
     first = pipeline.sync(fixture, request())
@@ -202,7 +204,45 @@ def test_file_acquisition_records_actual_stage_completion_not_request_cutoff(tmp
         assert repository.strict_known_records(name, as_of=NOW + timedelta(seconds=recorded)) == (row,)
 
 
+def test_532_cli_import_does_not_initialize_unrelated_components() -> None:
+    from preventive_test_support import _candidate_python
+
+    witness = _candidate_python(
+        "import sys; import hunter.cli; "
+        "assert 'hunter.automation' not in sys.modules; "
+        "assert 'hunter.historical' not in sys.modules; "
+        "assert 'hunter.acquisition' not in sys.modules",
+    )
+    assert witness.returncode == 0, witness.stderr
+    for submodule, export_module, export, direct in (
+        (
+            "hunter.automation.issue_agent_state",
+            "hunter.automation",
+            "AutomationScheduler",
+            "hunter.automation.scheduler",
+        ),
+        (
+            "hunter.evidence_intelligence.repository",
+            "hunter.evidence_intelligence",
+            "SmartPromptMachine",
+            "hunter.evidence_intelligence.smart_prompt_routing",
+        ),
+    ):
+        witness = _candidate_python(
+            "import importlib,sys; "
+            f"importlib.import_module({submodule!r}); "
+            "assert 'hunter.evidence_intelligence.engineering_context_authority' not in sys.modules; "
+            "assert 'hunter.automation.n8n_handoff' not in sys.modules; "
+            f"package=importlib.import_module({export_module!r}); "
+            f"assert {export!r} in package.__all__ and {export!r} in dir(package); "
+            f"assert getattr(package,{export!r}) is getattr(importlib.import_module({direct!r}),{export!r})",
+        )
+        assert witness.returncode == 0, witness.stderr
+
+
 def test_acquisition_configuration_and_cli_commands_execute() -> None:
+    from hunter.cli import main
+
     config = load_acquisition_config("configs/acquisition.yaml")
     mapped = acquisition_config_from_mapping(
         {

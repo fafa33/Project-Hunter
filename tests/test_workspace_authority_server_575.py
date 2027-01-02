@@ -522,6 +522,117 @@ def test_owner_checkpoint_transition_keeps_exclusive_lineage(tmp_path, monkeypat
     assert backend.read_grant(grant.issue) == grant
 
 
+def test_b4_wake_socket_owner_only_and_exact_reader_acl():
+    import os
+    import pwd
+    import stat
+    import subprocess
+    import sys
+    import tempfile
+
+    # Native ls header is not an ACL; no row may borrow text across lines.
+    assert server._wake_acl_entries("srw-------+ 1 owner staff 0 Jan 1 12:00 socket\n 0: user:reader allow read\n") == [
+        "user:reader allow read"
+    ]
+    assert server._wake_acl_entries(" 0:\n 1: group:staff allow read\n") == ["", "group:staff allow read"]
+    assert server._wake_acl_entries(" " * 10_000 + "not an ACL\n") == []
+
+    with tempfile.TemporaryDirectory(prefix="hunter-wake-", dir="/tmp") as directory:
+        path = Path(directory) / "wake" / "notify.sock"
+        with server._wake_socket(path):
+            assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+            assert stat.S_IMODE(path.stat().st_mode) == 0o600
+            # The real macOS Reader is already provisioned on the owner machine;
+            # verify exact named ACL without modifying the live wake directory.
+            if sys.platform == "darwin":
+                try:
+                    reader = pwd.getpwnam(server._WAKE_READER_NAME)
+                except KeyError:
+                    return
+                assert reader.pw_uid == server._WAKE_READER_UID
+                server._wake_reader_acl(path.parent, "search")
+                server._wake_reader_acl(path, "read,write")
+                server._wake_reader_acl(path.parent, "search")
+                for target, allowed in ((path.parent, "search"), (path, "read,write")):
+                    listing = subprocess.check_output(["/bin/ls", "-lde", str(target)], text=True)
+                    assert f"user:{server._WAKE_READER_NAME} allow {allowed}" in listing
+                    assert stat.S_IMODE(os.stat(target).st_mode) & 0o077 == 0
+                subprocess.run(["/bin/chmod", "+a", "group:staff allow read", str(path)], check=True)
+                with pytest.raises(ValueError, match="unexpected ACL"):
+                    server._wake_reader_acl(path, "read,write")
+
+
+def test_b4_wake_durable_dedup_and_restart(tmp_path):
+    backend = WorkspaceSQLiteBackend(tmp_path / "authority.sqlite", authority_key=b"k" * 32)
+    queue = server.CanonicalizationWakeQueue(backend)
+    hint = server.parse_wake_hint(b"7001 8002 1\n")
+    assert queue.record(hint)
+    assert not queue.record(hint)
+    seen = []
+    queue.drain(lambda value: seen.append(value) or "PENDING_DELTA")
+    assert seen == [hint]
+    recovered = server.CanonicalizationWakeQueue(backend)
+    recovered.drain(lambda value: seen.append(value) or "CANONICALIZED")
+    assert seen == [hint, hint]
+    recovered.drain(lambda value: pytest.fail("completed wake repeated"))
+    assert not recovered.record(hint)
+
+
+@pytest.mark.parametrize("raw", [b"0 1 1\n", b"1 2 2\n", b"1 2 1 extra\n", b"1 2 1", b"1 2 1\n\n", b"1 -2 1\n"])
+def test_b4_wake_rejects_noncanonical_hint(raw):
+    with pytest.raises(ValueError):
+        server.parse_wake_hint(raw)
+
+
+def test_b4_startup_recovery_checkpoint_moves_only_after_persistence(tmp_path):
+    backend = WorkspaceSQLiteBackend(tmp_path / "authority.sqlite", authority_key=b"k" * 32)
+    queue = server.CanonicalizationWakeQueue(backend)
+    hints = [(7001, 8002, 1), (7003, 8004, 1)]
+    observed = []
+
+    def interrupted(stamp):
+        observed.append(stamp)
+        raise OSError("network unavailable")
+
+    with pytest.raises(OSError):
+        queue.reconcile_startup(interrupted, "initial")
+
+    def complete(stamp):
+        observed.append(stamp)
+        return hints, "next"
+
+    server.CanonicalizationWakeQueue(backend).reconcile_startup(complete, "initial")
+    assert server.CanonicalizationWakeQueue(backend).pending() == hints
+    queue.reconcile_startup(complete, "initial")
+    assert observed == ["initial", "initial", "next"]
+    assert queue.pending() == hints
+
+
+def test_b4_wake_bounded_before_network_and_no_type_coercion(tmp_path, monkeypatch):
+    backend = WorkspaceSQLiteBackend(tmp_path / "authority.sqlite", authority_key=b"k" * 32)
+    queue = server.CanonicalizationWakeQueue(backend)
+    monkeypatch.setattr(server, "_WAKE_LIMIT", 1)
+    with pytest.raises(ValueError):
+        queue.record((1, 2, True))
+    assert queue.record((1, 2, 1))
+    with pytest.raises(ValueError, match="full"):
+        queue.record((3, 4, 1))
+    assert queue.pending() == [(1, 2, 1)]
+
+
+def test_b4_queue_retains_pending_outcomes_without_false_terminal(tmp_path):
+    backend = WorkspaceSQLiteBackend(tmp_path / "authority.sqlite", authority_key=b"k" * 32)
+    queue = server.CanonicalizationWakeQueue(backend)
+    hints = [(1, 10, 1), (2, 20, 1), (3, 30, 1), (4, 40, 1)]
+    for hint in hints:
+        queue.record(hint)
+    states = ["PENDING_DELTA", "PENDING_ORPHAN", "PENDING_ADJUDICATION", "CANONICALIZED"]
+    queue.drain(lambda hint: states[hints.index(hint)])
+    recovered = server.CanonicalizationWakeQueue(backend)
+    assert recovered.pending() == hints[:3]
+    assert [recovered.outcome(hint) for hint in hints] == states
+
+
 def test_delegated_recovery_scope_uses_actual_git_change_not_owner_label(tmp_path, monkeypatch):
     import subprocess
     from dataclasses import replace

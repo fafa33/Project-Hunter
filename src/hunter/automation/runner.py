@@ -5,7 +5,6 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 from hunter.automation.contracts import AutomationRepositoryFactoryProtocol, ClockFn, PipelineExecutor
-from hunter.automation.execution import AutomationPipelineExecutor
 from hunter.automation.jobs import pipeline_plan_for_job, validate_job_for_execution
 from hunter.automation.lifecycle import transition
 from hunter.automation.locking import AutomationLock, InProcessAutomationLock
@@ -20,12 +19,14 @@ class AutomationJobRunner:
     def __init__(
         self,
         *,
-        pipeline_executor: PipelineExecutor | None = None,
+        pipeline_executor: PipelineExecutor,
         lock: AutomationLock | None = None,
         repositories: AutomationRepositoryFactoryProtocol | None = None,
         clock: ClockFn | None = None,
     ) -> None:
-        self.pipeline_executor = pipeline_executor or AutomationPipelineExecutor()
+        if not callable(pipeline_executor):
+            raise TypeError("pipeline_executor must be callable")
+        self.pipeline_executor = pipeline_executor
         self.lock = lock or InProcessAutomationLock()
         self.repositories = repositories
         self.clock = clock or (lambda: datetime.now(UTC))

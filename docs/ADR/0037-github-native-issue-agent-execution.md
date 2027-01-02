@@ -257,8 +257,17 @@ into the Issue ledger, so ADR 0036's sole-publisher boundary is preserved.
 
 ### D8. Restart safety, no silent rerun, fresh execution
 
-The same as revision 2: a pure `advance` driven by definitive facts. Only validation and publication may
-resume, nonce-bound. The model is never re-dispatched. A fresh execution requires the owner to relabel.
+A pure `advance` is driven by definitive facts. Validation and publication remain nonce-bound.
+Under the owner-approved #532 04.2 amendment (2026-12-30), the canonical adaptive SPM plan may also
+execute distinct signed stages under one authorization, without requiring model/provider/tokenizer
+capacity evidence. If authenticated runtime capacity is supplied it remains binding. Each model stage
+is executed only in its own nonce-bound admitted run; previously accepted stages are never re-dispatched.
+The existing bind role records the exact sealed stage checkpoint under the existing state key and artifact
+provenance, without transitioning to RESULT_BOUND. Resume opens only the last authenticated prefix and
+reconstructs the exact tree before the next stage. The complete result is subject to independent
+Validator replay of every stage and the existing full safety and publication contracts. Missing,
+expired, altered, incomplete or unbound evidence refuses; a fresh unrelated execution still requires
+owner authorization. This does not activate a retired Executor or create a new control authority.
 
 ### D9. Exactly one canonical path (B-8, OD-6)
 

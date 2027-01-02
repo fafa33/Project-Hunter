@@ -15,8 +15,11 @@ import hunter_merge_readiness_v2 as readiness
 import pytest
 
 
-@pytest.mark.parametrize("producer", ["Hunter Governance Review Reconcile", "Hunter / Issue Agent Knowledge"])
-def test_control_completion_uses_authoritative_pr_associations(monkeypatch, producer):
+@pytest.mark.parametrize(
+    ("producer", "expected"),
+    [("Hunter Governance Review Reconcile", ()), ("Hunter / Issue Agent Knowledge", (794, 795))],
+)
+def test_control_completion_uses_authoritative_pr_associations(monkeypatch, producer, expected):
     monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_run")
     monkeypatch.setattr(
         readiness,
@@ -36,7 +39,7 @@ def test_control_completion_uses_authoritative_pr_associations(monkeypatch, prod
         return [{"number": 788}, {"number": 794}, {"number": 795}]
 
     monkeypatch.setattr(readiness, "request_json", request)
-    assert readiness.candidate_prs() == (794, 795)
+    assert readiness.candidate_prs() == expected
     assert calls == []
 
 
@@ -181,8 +184,8 @@ def test_failed_default_branch_producer_spends_no_artifact_reads(monkeypatch):
         "workflow_run": {
             "id": 42,
             "run_attempt": 1,
-            "name": readiness.GOVERNANCE_RECONCILE_WORKFLOW,
-            "path": ".github/workflows/hunter-governance-reconcile.yml",
+            "name": "Hunter / Issue Agent Knowledge",
+            "path": ".github/workflows/hunter-issue-agent-knowledge.yml",
             "head_sha": "a" * 40,
             "head_branch": "main",
             "conclusion": "failure",
@@ -224,7 +227,7 @@ def test_workflow_readiness_logs_only_safe_source_metadata(monkeypatch, capsys):
         "event_payload",
         lambda: {
             "workflow_run": {
-                "name": readiness.GOVERNANCE_RECONCILE_WORKFLOW,
+                "name": "Hunter / Issue Agent Knowledge",
                 "id": 48307645443,
                 "run_attempt": 2,
                 "conclusion": "success",
@@ -238,7 +241,7 @@ def test_workflow_readiness_logs_only_safe_source_metadata(monkeypatch, capsys):
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.splitlines() == [
-        'Readiness workflow source: {"attempt":2,"conclusion":"success","producer":"governance_reconcile","run_id":48307645443}'
+        'Readiness workflow source: {"attempt":2,"conclusion":"success","producer":"issue_agent_knowledge","run_id":48307645443}'
     ]
 
 
@@ -257,7 +260,7 @@ def test_workflow_readiness_source_omits_malformed_fields(monkeypatch, capsys):
             },
         },
     )
-    assert readiness.candidate_prs() == (794,)
+    assert readiness.candidate_prs() == ()
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.splitlines() == [
@@ -268,9 +271,16 @@ def test_workflow_readiness_source_omits_malformed_fields(monkeypatch, capsys):
 @pytest.mark.parametrize("numbers", [(), (794,)])
 def test_candidate_admission_substitution_keeps_only_pr_numbers(tmp_path, numbers):
     root = Path(__file__).resolve().parents[1]
-    workflow = (root / ".github/workflows/hunter-candidate-admission.yml").read_text()
-    command = next(line.strip() for line in workflow.splitlines() if "python -c" in line and "candidate_prs()" in line)
-    command = command.replace("python ", f"{shlex.quote(sys.executable)} ", 1)
+    workflow = (root / ".github/workflows/hunter-merge-readiness.yml").read_text()
+    assert not (root / ".github/workflows/hunter-candidate-admission.yml").exists()
+    assert "python scripts/hunter_merge_readiness_v2.py" in workflow
+    command = shlex.join(
+        [
+            sys.executable,
+            "-c",
+            'import hunter_merge_readiness_v2 as readiness; print("\\n".join(str(number) for number in readiness.candidate_prs()))',
+        ]
+    )
     event = tmp_path / "event.json"
     event.write_text(
         json.dumps({"workflow_run": {"name": "CI", "id": 123, "pull_requests": [{"number": n} for n in numbers]}})

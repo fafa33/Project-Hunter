@@ -193,6 +193,10 @@ def bind_dispatch_to_lineage(evidence: LineageEvidenceSource) -> LineageDispatch
         lineage = bound.get("lineage")
         if not isinstance(lineage, Mapping):
             raise IssueAgentExecutionError("signed execution lineage is unavailable")
+        if "adaptive_plan_sha256" in lineage:
+            raise IssueAgentExecutionError(
+                "adaptive authorization requires the native multi-unit executor, not a single-envelope dispatch"
+            )
         for name, measured in (
             ("prompt_sha256", prompt_sha256),
             ("dpm_context_sha256", dpm_context_sha256),

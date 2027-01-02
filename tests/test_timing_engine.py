@@ -310,7 +310,7 @@ def test_timing_status_distinguishes_cached_available_from_strict_known(tmp_path
     from hunter.timing.repository import TIMING_JSONL_SCHEMA
 
     repository = TimingRepository(tmp_path / "timing")
-    monkeypatch.setattr("hunter.cli.TimingRepository", lambda: repository)
+    monkeypatch.setattr("hunter.timing.repository.TimingRepository", lambda: repository)
     engine = OpportunityTimingEvidenceEngine(repository)
     base = engine.assess_project(_result(_sources()), as_of=NOW)
     assert base.classification != "INSUFFICIENT_EVIDENCE"

@@ -3,7 +3,6 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import UTC, datetime
 
-from hunter.execution import FixedClock
 from hunter.execution.identity import identity
 from hunter.market_validation.configuration import MarketValidationConfig
 from hunter.market_validation.contracts import ProjectValidationExecutor
@@ -15,8 +14,6 @@ from hunter.market_validation.models import (
     ProjectValidationResult,
     ProjectValidationTarget,
 )
-from hunter.pipeline import PipelineOrchestrator
-from hunter.plugins.contracts import PipelineContext
 from hunter.weights import WeightEngine
 
 
@@ -80,11 +77,6 @@ class EvidenceBackedProjectExecutor:
         }
 
     def execute_project(self, target: ProjectValidationTarget, *, run_id: str) -> ProjectValidationResult:
-        context = PipelineContext(
-            clock=FixedClock(self.effective_at),
-            values={"project_id": target.project_id, "sector": target.sector},
-        )
-        PipelineOrchestrator().run(context=context)
         sources = _collapse_sources_by_engine(self.sources_by_project.get(target.project_id, ()))
         present_available = tuple(source for source in sources if _source_available(source, as_of=self.effective_at))
         source_by_engine = {source.engine: source for source in present_available}

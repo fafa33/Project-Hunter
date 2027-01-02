@@ -6,35 +6,24 @@ arbitrary defect-regression commands; the trusted proof is mocked at admission.
 
 from __future__ import annotations
 
+import hashlib
+import json
+
 import hunter_candidate_admission as admission
-from test_hunter_candidate_admission import HEAD, _pr
 from test_issue_496_prevention_loop_binding import _build, _compiled_prompt_content, _family, _request, _scope
 
+HEAD = "a" * 40
 
-def test_known_defect_blocks_admission_then_corrected_proof_promotes_ready(monkeypatch, tmp_path):
-    monkeypatch.setattr(admission, "ready_checks", lambda *_: ("success", "security/evidence checks pass"))
-    """An applicable prevention rule remains in the signed build; a failing
-    exact-head trusted preflight must not transition Draft to Ready.
-    """
+
+def test_known_defect_remains_in_governed_build(monkeypatch, tmp_path):
+    """Mandatory knowledge remains in the governed build; native proof is tested below."""
     _, machine = _build(monkeypatch, tmp_path, [_family("DFF-RECURRENCE")])
     build = machine.compile_task(_request(), implementation_scope=_scope())
     assert "DFF-RECURRENCE" in _compiled_prompt_content(build)
-    states = iter([_pr(draft=True), _pr(draft=True), _pr(draft=True), _pr(draft=True), _pr(draft=False)])
-    monkeypatch.setattr(admission.governance, "read_mergeability", lambda *_: next(states))
-    verdicts = iter([("failure", "known-defect regression failed"), ("success", "trusted exact-head proof")])
-    monkeypatch.setattr(admission.governance, "candidate_admission", lambda *_: next(verdicts))
-    marked = []
-    monkeypatch.setattr(admission, "mark_ready", lambda _token, node: marked.append(node) or True)
-    assert admission.enforce_candidate_admission("fafa33/Project-Hunter", "token", 496, HEAD) == 1
-    assert marked == []
-    assert admission.enforce_candidate_admission("fafa33/Project-Hunter", "token", 496, HEAD) == 0
-    assert marked == ["PR_test_node"]
 
 
-def test_provider_retry_preserves_build_and_stale_or_cancelled_event_cannot_ready(monkeypatch, tmp_path):
-    """A provider retry must reuse the governed build; a superseded event
-    cannot admit a new HEAD even when its previous proof was successful.
-    """
+def test_provider_retry_preserves_governed_build(monkeypatch, tmp_path):
+    """Provider retry retains the same governed build; exact-head native proof is tested below."""
     _, machine = _build(monkeypatch, tmp_path, [_family("DFF-FAILOVER")])
     first = machine.compile_task(_request(), implementation_scope=_scope())
     retry = machine.compile_task(_request(), implementation_scope=_scope())
@@ -42,50 +31,85 @@ def test_provider_retry_preserves_build_and_stale_or_cancelled_event_cannot_read
     assert first.compilation.manifest.build_record_id == retry.compilation.manifest.build_record_id
     assert first.envelope.build_record_id == retry.envelope.build_record_id
 
-    new_head = "c" * 40
-    current = _pr(draft=True)
-    current["head"]["sha"] = new_head
-    monkeypatch.setattr(admission.governance, "read_mergeability", lambda *_: current)
 
-    def forbidden(*_args):
-        raise AssertionError("stale/cancelled provider event must not reach admission or Ready")
+BASE = "b" * 40
 
-    monkeypatch.setattr(admission.governance, "candidate_admission", forbidden)
-    monkeypatch.setattr(admission, "mark_ready", forbidden)
-    assert admission.enforce_candidate_admission("fafa33/Project-Hunter", "token", 496, HEAD) == 0
+
+def _canonical_status(core, run_id, head, *, state="success"):
+    claims = {
+        "schema": "hunter.trusted-candidate-outcome/2",
+        "repository": "fafa33/Project-Hunter",
+        "pr": 496,
+        "head_sha": head,
+        "base_sha": BASE,
+        "workflow": core.TRUSTED_UPGRADE_WORKFLOW_PATH,
+        "run_id": run_id,
+        "run_attempt": 1,
+        "validation_attempt": 1,
+        "job_id": run_id + 1000,
+        "conclusion": "success",
+        "provenance": "github-actions-api",
+    }
+    digest = hashlib.sha256(json.dumps(claims, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return {
+        "id": run_id,
+        "context": core._upgrade_status_context(496),
+        "state": state,
+        "creator": {"login": core.TRUSTED_STATUS_CREATOR, "type": "Bot"},
+        "target_url": f"https://github.com/fafa33/Project-Hunter/actions/runs/{run_id}",
+        "description": f"Trusted proof success; attempt=1; validation=1; job={run_id + 1000}; sha256={digest}",
+    }
+
+
+def _canonical_run(core, run_id, head, conclusion, *, base=BASE):
+    return {
+        "id": run_id,
+        "name": core.TRUSTED_UPGRADE_WORKFLOW_NAME,
+        "path": core.TRUSTED_UPGRADE_WORKFLOW_PATH,
+        "event": "pull_request_target",
+        "head_sha": head,
+        "head_repository": {"full_name": "fafa33/Project-Hunter"},
+        "status": "completed",
+        "conclusion": conclusion,
+        "run_attempt": 1,
+        "pull_requests": [{"number": 496, "head": {"sha": head}, "base": {"ref": "main", "sha": base}}],
+    }
+
+
+def _canonical_jobs(run_id, conclusion="success"):
+    return {
+        "total_count": 1,
+        "jobs": [
+            {
+                "name": "Trusted Candidate Preflight Validation",
+                "run_id": run_id,
+                "run_attempt": 1,
+                "id": run_id + 1000,
+                "status": "completed",
+                "conclusion": conclusion,
+            }
+        ],
+    }
 
 
 def test_github_workflow_latest_exact_head_controls_admission(monkeypatch):
     core = admission.governance
-    state = {"conclusion": "failure", "current_head": HEAD}
+    state = {"conclusion": "failure", "current_head": HEAD, "run_base": BASE}
+    reads = []
 
     def github_request(_repository, _token, method, path):
         assert method == "GET"
+        reads.append(path)
         if path == "pulls/496":
-            return {"head": {"sha": state["current_head"]}}
-        if path.startswith("actions/runs?"):
-            return {
-                "workflow_runs": [
-                    {
-                        "id": 100,
-                        "name": core.PRE_PR_WORKFLOW_NAME,
-                        "path": core.PRE_PR_WORKFLOW_PATH,
-                        "event": "push",
-                        "head_sha": HEAD,
-                        "status": "completed",
-                        "conclusion": "success",
-                    },
-                    {
-                        "id": 101,
-                        "name": core.PRE_PR_WORKFLOW_NAME,
-                        "path": core.PRE_PR_WORKFLOW_PATH,
-                        "event": "push",
-                        "head_sha": HEAD,
-                        "status": "completed",
-                        "conclusion": state["conclusion"],
-                    },
-                ]
-            }
+            return {"head": {"sha": state["current_head"], "ref": "feature"}, "base": {"ref": "main", "sha": BASE}}
+        if path == f"commits/{HEAD}/statuses?per_page=100":
+            # An old success and even a green status for a failed/cancelled
+            # current run cannot override the latest authenticated native run.
+            return [_canonical_status(core, 100, HEAD), _canonical_status(core, 101, HEAD)]
+        if path == "actions/runs/101":
+            return _canonical_run(core, 101, HEAD, state["conclusion"], base=state["run_base"])
+        if path == "actions/runs/101/attempts/1/jobs?per_page=100":
+            return _canonical_jobs(101)
         raise AssertionError(f"unexpected GitHub request: {path}")
 
     monkeypatch.setattr(core, "request_json", github_request)
@@ -104,7 +128,12 @@ def test_github_workflow_latest_exact_head_controls_admission(monkeypatch):
     assert core.candidate_admission("fafa33/Project-Hunter", "token", HEAD, 496)[0] == "failure"
     state["current_head"] = HEAD
     state["conclusion"] = "success"
+    state["run_base"] = "d" * 40
+    assert core.candidate_admission("fafa33/Project-Hunter", "token", HEAD, 496)[0] == "failure"
+    state["run_base"] = BASE
     assert core.candidate_admission("fafa33/Project-Hunter", "token", HEAD, 496)[0] == "success"
+    assert "actions/runs/101/attempts/1/jobs?per_page=100" in reads
+    assert not any(path == "actions/runs/100" or path.startswith("actions/runs?") for path in reads)
 
 
 def test_real_model_adapter_retry_retains_build_and_rejects_uncertain_delivery(tmp_path):
@@ -200,21 +229,13 @@ def test_injected_known_defect_regression_rejected_until_fixed(monkeypatch, tmp_
     def github_api(_repo, _token, method, path):
         assert method == "GET"
         if path == "pulls/496":
-            return {"head": {"sha": state["head"]}}
-        if path.startswith("actions/runs?"):
-            return {
-                "workflow_runs": [
-                    {
-                        "id": 201,
-                        "name": core.PRE_PR_WORKFLOW_NAME,
-                        "path": core.PRE_PR_WORKFLOW_PATH,
-                        "event": "push",
-                        "head_sha": state["head"],
-                        "status": "completed",
-                        "conclusion": state["conclusion"],
-                    }
-                ]
-            }
+            return {"head": {"sha": state["head"], "ref": "feature"}, "base": {"ref": "main", "sha": BASE}}
+        if path == f"commits/{HEAD}/statuses?per_page=100":
+            return [_canonical_status(core, 201, HEAD, state=state["conclusion"])]
+        if path == "actions/runs/201":
+            return _canonical_run(core, 201, HEAD, state["conclusion"])
+        if path == "actions/runs/201/attempts/1/jobs?per_page=100":
+            return _canonical_jobs(201, state["conclusion"])
         raise AssertionError(path)
 
     monkeypatch.setattr(core, "request_json", github_api)

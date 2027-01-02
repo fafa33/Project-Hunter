@@ -2,14 +2,17 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from hunter.plugins.contracts import PipelineContext, Plugin
-from hunter.plugins.discovery import PluginDiscovery
 from hunter.plugins.exceptions import PluginDependencyError
 from hunter.plugins.lifecycle import PluginLifecycle
 from hunter.plugins.loader import PluginConfig, PluginConfigLoader
 from hunter.plugins.registry import PluginRegistry
 from hunter.plugins.validator import PluginValidator
+
+if TYPE_CHECKING:
+    from hunter.plugins.discovery import PluginDiscovery
 
 
 class PluginManager:
@@ -22,7 +25,7 @@ class PluginManager:
         lifecycle: PluginLifecycle | None = None,
     ) -> None:
         self.registry = PluginRegistry()
-        self._discovery = discovery or PluginDiscovery()
+        self._discovery = discovery or None
         self._loader = loader or PluginConfigLoader()
         self._validator = validator or PluginValidator()
         self._lifecycle = lifecycle or PluginLifecycle()
@@ -36,10 +39,20 @@ class PluginManager:
         built_in_plugins: Iterable[Plugin] | None = None,
     ) -> list[Plugin]:
         self._config = self._loader.load(config_path)
-        discovered = self._discovery.discover(
-            built_in_plugins=built_in_plugins,
-            module_paths=self._config.module_paths,
-        )
+        if self._discovery is not None:
+            discovered = self._discovery.discover(
+                built_in_plugins=built_in_plugins, module_paths=self._config.module_paths
+            )
+        elif self._config.module_paths:
+            from hunter.plugins.discovery import PluginDiscovery
+
+            discovered = PluginDiscovery().discover(
+                built_in_plugins=built_in_plugins, module_paths=self._config.module_paths
+            )
+        else:
+            # Built-in plugins are already supplied as objects. Only a
+            # configured external module needs dynamic discovery.
+            discovered = list(built_in_plugins or [])
         enabled = [plugin for plugin in discovered if self._is_enabled(plugin)]
         ordered = self._order(enabled)
         self._validator.validate(ordered)

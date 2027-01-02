@@ -23,16 +23,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "issue_agent" / "provision_codex_fallback_host.py"
 SOURCE = SCRIPT.read_text()
 
-
-def load() -> Any:
-    spec = importlib.util.spec_from_file_location("provision_codex_fallback_host", SCRIPT)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-provision = load()
+_spec = importlib.util.spec_from_file_location("provision_codex_fallback_host", SCRIPT)
+assert _spec is not None and _spec.loader is not None
+provision: Any = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(provision)
 
 
 def test_the_script_provisions_exactly_what_the_runner_attests() -> None:

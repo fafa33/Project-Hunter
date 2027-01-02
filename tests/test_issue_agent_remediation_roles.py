@@ -82,33 +82,51 @@ TEST_SOURCE = (
     "        return\n"
     "    raise AssertionError('the duplicate was not rejected')\n"
 )
-KNOWN_FAMILY = {"family_id": "DFF-001"}
-NEW_FAMILY = {
-    "new_family": {"title": "duplicate-guard-accepts-a-repeated-value", "invariant": "a guard rejects a repeated value"}
-}
+
+
+def known_family() -> dict[str, Any]:
+    return {"family_id": "DFF-001"}
+
+
+def new_family() -> dict[str, Any]:
+    return {
+        "new_family": {
+            "title": "duplicate-guard-accepts-a-repeated-value",
+            "invariant": "a guard rejects a repeated value",
+        }
+    }
+
+
 PROPOSAL_KEY = "remediation"
-ALLOWED = ["src/hunter/", "tests/"]
+
+
+def allowed() -> list[str]:
+    return ["src/hunter/", "tests/"]
 
 
 #: The canonical registry and dispositions as they stand on ``main``, so every PR head already carries them.
-SEEDED_REGISTRY = {
-    "version": 1,
-    "purpose": "canonical registry",
-    "defects": [],
-    "families": [
-        {
-            "id": "DFF-001",
-            "title": "an-already-proven-family",
-            "invariant": "an already proven invariant that holds on every guard surface",
-            "applicability": {"changed_paths": ["src/hunter/"], "rationale": "the guard surface"},
-            "prevention": {"mechanism": "ADR 0039 L3.2", "boundary": "review"},
-            "regression_evidence": ["tests/test_other.py::test_the_previous_proof"],
-            "lifecycle": "regression-tested",
-            "sources": ["PR #590"],
-        }
-    ],
-}
-SEEDED_DISPOSITIONS = {"version": 1, "purpose": "canonical dispositions", "findings": []}
+def seeded_registry() -> dict[str, Any]:
+    return {
+        "version": 1,
+        "purpose": "canonical registry",
+        "defects": [],
+        "families": [
+            {
+                "id": "DFF-001",
+                "title": "an-already-proven-family",
+                "invariant": "an already proven invariant that holds on every guard surface",
+                "applicability": {"changed_paths": ["src/hunter/"], "rationale": "the guard surface"},
+                "prevention": {"mechanism": "ADR 0039 L3.2", "boundary": "review"},
+                "regression_evidence": ["tests/test_other.py::test_the_previous_proof"],
+                "lifecycle": "regression-tested",
+                "sources": ["PR #590"],
+            }
+        ],
+    }
+
+
+def seeded_dispositions() -> dict[str, Any]:
+    return {"version": 1, "purpose": "canonical dispositions", "findings": []}
 
 
 def trusted(recorded_by: Any, _record: Any) -> bool:
@@ -144,8 +162,8 @@ def repos(tmp_path: Path) -> dict[str, Any]:
     (seed / OTHER_TEST).write_text(OTHER_TEST_SOURCE)
     (seed / "pyproject.toml").write_text('[tool.pytest.ini_options]\ntestpaths = ["tests"]\n')
     (seed / "docs").mkdir()
-    (seed / "docs" / "DEFECT_REGISTRY.json").write_text(_canonical(SEEDED_REGISTRY))
-    (seed / "docs" / "REVIEWER_FINDING_DISPOSITIONS.json").write_text(_canonical(SEEDED_DISPOSITIONS))
+    (seed / "docs" / "DEFECT_REGISTRY.json").write_text(_canonical(seeded_registry()))
+    (seed / "docs" / "REVIEWER_FINDING_DISPOSITIONS.json").write_text(_canonical(seeded_dispositions()))
     git(seed, "add", "-A")
     git(seed, "-c", "user.name=s", "-c", "user.email=s@s", "-c", "commit.gpgsign=false", "commit", "-qm", "base")
     git(seed, "push", "-q", str(remote), "HEAD:refs/heads/main")
@@ -497,7 +515,7 @@ def remediating(
         "branch_pattern": f"issue-{ISSUE}-*",
         "base_ref": "main",
         "base_sha": head,
-        "allowed_paths": list(ALLOWED) + ["docs/"],
+        "allowed_paths": list(allowed()) + ["docs/"],
         "prohibited_paths": list(remediation.PROMOTION_PATHS),
     }
     handoff, handoff_sha = _handoff(authorization_id, scope, head)
@@ -807,7 +825,10 @@ class _Recording(RecordingIsolation):
 
 
 FIX = agent_script()
-PROPOSAL = {"finding_id": FINDING, "disposition": KNOWN_FAMILY, "regression_tests": [TEST_ID]}
+
+
+def fixture_proposal() -> dict[str, Any]:
+    return {"finding_id": FINDING, "disposition": known_family(), "regression_tests": [TEST_ID]}
 
 
 def bound_result(
@@ -864,7 +885,7 @@ def proven_ledger(repos: dict[str, Any], **changes: Any) -> tuple[Ledger, dict[s
 
 
 def test_a_proven_finding_carries_its_proof_into_the_receipt(repos: dict[str, Any], unprivileged: Path) -> None:
-    ledger, scope, sealed = proven_ledger(repos, files=candidate_files(), proposal=PROPOSAL)
+    ledger, scope, sealed = proven_ledger(repos, files=candidate_files(), proposal=fixture_proposal())
     receipt = validate(
         repos,
         ledger,
@@ -874,14 +895,14 @@ def test_a_proven_finding_carries_its_proof_into_the_receipt(repos: dict[str, An
     proof = receipt["remediation"]
     assert proof["proven_finding_ids"] == [FINDING]
     assert proof["regression_tests"] == [TEST_ID]
-    assert proof["disposition"] == KNOWN_FAMILY
+    assert proof["disposition"] == known_family()
     assert proof["bound_head_sha"] == scope["base_sha"]
     assert receipt["base_sha"] == scope["base_sha"]
     assert proof["promotion_sha256"] == core.promotion_digest(
         local_promotion(
             repo=repos["trusted"],
             group={"pull_request_number": PULL_REQUEST, "bound_head_sha": scope["base_sha"]},
-            proposal={"finding_id": FINDING, "disposition": KNOWN_FAMILY, "regression_tests": [TEST_ID]},
+            proposal={"finding_id": FINDING, "disposition": known_family(), "regression_tests": [TEST_ID]},
         )
     )
 
@@ -889,7 +910,7 @@ def test_a_proven_finding_carries_its_proof_into_the_receipt(repos: dict[str, An
 def test_the_red_run_sees_only_the_test_files_over_the_reviewed_head(repos: dict[str, Any], unprivileged: Path) -> None:
     """RED proves the *test* fails before the fix, not that the whole tree fails to import."""
 
-    ledger, scope, sealed = proven_ledger(repos, files=candidate_files(), proposal=PROPOSAL)
+    ledger, scope, sealed = proven_ledger(repos, files=candidate_files(), proposal=fixture_proposal())
     validated = _validated(ledger, sealed, scope)
     red = core._overlay_tree(
         repos["trusted"], str(scope["base_sha"]), tuple(item for item in validated.files if item.path == TEST)
@@ -942,14 +963,16 @@ def _validated(ledger: Ledger, sealed: bytes, scope: Mapping[str, Any]) -> core.
 
 def test_a_test_that_already_passes_is_never_a_proof(repos: dict[str, Any], unprivileged: Path) -> None:
     ledger, scope, sealed = proven_ledger(
-        repos, files=candidate_files(source=SOURCE_FIXED, tests=PASSING_TEST), proposal=PROPOSAL
+        repos, files=candidate_files(source=SOURCE_FIXED, tests=PASSING_TEST), proposal=fixture_proposal()
     )
     with pytest.raises(roles.RoleRefused, match="RED->GREEN"):
         validate(repos, ledger, sealed, port=roles.RemediationPort(promote=local_promotion))
 
 
 def test_a_result_that_does_not_fix_the_failure_is_never_a_proof(repos: dict[str, Any], unprivileged: Path) -> None:
-    ledger, scope, sealed = proven_ledger(repos, files=candidate_files(source=SOURCE_AT_BASE), proposal=PROPOSAL)
+    ledger, scope, sealed = proven_ledger(
+        repos, files=candidate_files(source=SOURCE_AT_BASE), proposal=fixture_proposal()
+    )
     with pytest.raises(roles.RoleRefused, match="RED->GREEN"):
         validate(repos, ledger, sealed, port=roles.RemediationPort(promote=local_promotion))
 
@@ -958,7 +981,7 @@ def test_a_regression_that_already_passes_is_never_a_red_proof(repos: dict[str, 
     """The RED half of ADR 0039 L3.2 observed directly: a test already green at the head proves nothing."""
 
     ledger, scope, sealed = proven_ledger(
-        repos, files=candidate_files(tests=PASSING_TEST), proposal={**PROPOSAL, "regression_tests": [TEST_ID]}
+        repos, files=candidate_files(tests=PASSING_TEST), proposal={**fixture_proposal(), "regression_tests": [TEST_ID]}
     )
     validated = _validated(ledger, sealed, scope)
     with pytest.raises(core.ReplacementExecutorError, match="already passed on the reviewed head"):
@@ -971,7 +994,7 @@ def test_a_fix_that_leaves_the_regression_red_is_never_a_green_pass(repos: dict[
     """The GREEN half of ADR 0039 L3.2 observed directly: a result that does not fix the failure fails."""
 
     wrong = SOURCE_FIXED.replace("ValueError", "TypeError")
-    ledger, scope, sealed = proven_ledger(repos, files=candidate_files(source=wrong), proposal=PROPOSAL)
+    ledger, scope, sealed = proven_ledger(repos, files=candidate_files(source=wrong), proposal=fixture_proposal())
     validated = _validated(ledger, sealed, scope)
     with pytest.raises(core.ReplacementExecutorError, match="does not pass on the full result"):
         core.red_green_regression_proof(
@@ -985,7 +1008,7 @@ def test_a_remediation_result_may_not_write_the_canonical_promotion_files(
     ledger, scope, sealed = proven_ledger(
         repos,
         files=candidate_files(extra=remediation.PROMOTION_PATHS),
-        proposal=PROPOSAL,
+        proposal=fixture_proposal(),
     )
     with pytest.raises(roles.RoleRefused, match="EXECUTOR_RESULT_REJECTED"):
         validate(repos, ledger, sealed, port=roles.RemediationPort(promote=local_promotion))
@@ -1004,7 +1027,7 @@ def test_a_result_without_a_proposal_publishes_the_fix_but_earns_no_classificati
 def test_a_remediation_validation_without_its_trusted_ports_fails_closed(
     repos: dict[str, Any], unprivileged: Path
 ) -> None:
-    ledger, scope, sealed = proven_ledger(repos, files=candidate_files(), proposal=PROPOSAL)
+    ledger, scope, sealed = proven_ledger(repos, files=candidate_files(), proposal=fixture_proposal())
     with pytest.raises(roles.RoleRefused, match="VALIDATION_UNAVAILABLE"):
         validate(repos, ledger, sealed, port=None)
 
@@ -1044,7 +1067,7 @@ def ready(repos: dict[str, Any], **changes: Any) -> tuple[Ledger, bytes, dict[st
 def test_a_known_family_finding_promotes_into_the_same_commit(
     repos: dict[str, Any], unprivileged: Path, key: str
 ) -> None:
-    ledger, sealed, receipt = ready(repos, files=candidate_files(), proposal=PROPOSAL)
+    ledger, sealed, receipt = ready(repos, files=candidate_files(), proposal=fixture_proposal())
     publication = publish(repos, ledger, sealed, key)
     assert git(repos["trusted"], "rev-parse", f"{publication.head_sha}^") == receipt["remediation"]["bound_head_sha"]
     assert (
@@ -1067,14 +1090,14 @@ def test_a_known_family_finding_promotes_into_the_same_commit(
 def test_a_new_family_finding_creates_the_smallest_truthful_family(
     repos: dict[str, Any], unprivileged: Path, key: str
 ) -> None:
-    proposal = {**PROPOSAL, "disposition": NEW_FAMILY}
+    proposal = {**fixture_proposal(), "disposition": new_family()}
     ledger, sealed, _ = ready(repos, files=candidate_files(), proposal=proposal)
     publication = publish(repos, ledger, sealed, key)
     registry = json.loads(git(repos["trusted"], "show", f"{publication.head_sha}:docs/DEFECT_REGISTRY.json"))
     created = next(item for item in registry["families"] if item["id"] != "DFF-001")
     assert created["lifecycle"] == "regression-tested"
     assert created["regression_evidence"] == [TEST_ID]
-    assert created["title"] == NEW_FAMILY["new_family"]["title"]
+    assert created["title"] == new_family()["new_family"]["title"]
     dispositions = json.loads(
         git(repos["trusted"], "show", f"{publication.head_sha}:docs/REVIEWER_FINDING_DISPOSITIONS.json")
     )
@@ -1084,7 +1107,7 @@ def test_a_new_family_finding_creates_the_smallest_truthful_family(
 
 
 def test_the_fast_forward_never_overwrites_a_moved_head(repos: dict[str, Any], unprivileged: Path, key: str) -> None:
-    ledger, sealed, _ = ready(repos, files=candidate_files(), proposal=PROPOSAL)
+    ledger, sealed, _ = ready(repos, files=candidate_files(), proposal=fixture_proposal())
     other = repos["base"]
     git(repos["trusted"], "push", "-q", "-f", repos["remote"], f"{other}:refs/heads/{BRANCH}")
     with pytest.raises(roles.RoleRefused, match="REMOTE_BRANCH_CONFLICT"):
@@ -1095,7 +1118,7 @@ def test_the_fast_forward_never_overwrites_a_moved_head(repos: dict[str, Any], u
 def test_the_publisher_refuses_a_promotion_it_cannot_reproduce(
     repos: dict[str, Any], unprivileged: Path, key: str
 ) -> None:
-    ledger, sealed, _ = ready(repos, files=candidate_files(), proposal=PROPOSAL)
+    ledger, sealed, _ = ready(repos, files=candidate_files(), proposal=fixture_proposal())
 
     def wrong(**_rest: Any) -> Mapping[str, bytes]:
         return {"docs/DEFECT_REGISTRY.json": b'{"version": 1}\n'}
@@ -1107,7 +1130,7 @@ def test_the_publisher_refuses_a_promotion_it_cannot_reproduce(
 def test_a_promoted_remediation_still_needs_the_live_issue_gate(
     repos: dict[str, Any], unprivileged: Path, key: str
 ) -> None:
-    ledger, sealed, _ = ready(repos, files=candidate_files(), proposal=PROPOSAL)
+    ledger, sealed, _ = ready(repos, files=candidate_files(), proposal=fixture_proposal())
     before = _remote_branch(repos)
     with pytest.raises(roles.RoleRefused, match="OWNER_WITHDREW"):
         publish(repos, ledger, sealed, key, gate=roles.IssueGate(True, False, False, "4" * 64, "5" * 64))
@@ -1117,7 +1140,7 @@ def test_a_promoted_remediation_still_needs_the_live_issue_gate(
 def test_a_lost_publication_acknowledgement_resolves_to_the_identical_head(
     repos: dict[str, Any], unprivileged: Path, key: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    ledger, sealed, _ = ready(repos, files=candidate_files(), proposal=PROPOSAL)
+    ledger, sealed, _ = ready(repos, files=candidate_files(), proposal=fixture_proposal())
     real = core._git_plumbing
 
     def push_then_lose(*args: Any, **kw: Any) -> Any:
@@ -1134,14 +1157,14 @@ def test_a_lost_publication_acknowledgement_resolves_to_the_identical_head(
 def test_the_remediated_commit_is_signed_with_a_single_parent(
     repos: dict[str, Any], unprivileged: Path, key: str
 ) -> None:
-    ledger, sealed, _ = ready(repos, files=candidate_files(), proposal=PROPOSAL)
+    ledger, sealed, _ = ready(repos, files=candidate_files(), proposal=fixture_proposal())
     publication = publish(repos, ledger, sealed, key)
     assert len(git(repos["trusted"], "rev-list", "--parents", "-n", "1", publication.head_sha).split()) == 2
     assert "BEGIN SSH SIGNATURE" in git(repos["trusted"], "cat-file", "commit", publication.head_sha)
 
 
 def test_the_publisher_never_runs_the_candidate_hook(repos: dict[str, Any], unprivileged: Path, key: str) -> None:
-    ledger, sealed, _ = ready(repos, files=candidate_files(), proposal=PROPOSAL)
+    ledger, sealed, _ = ready(repos, files=candidate_files(), proposal=fixture_proposal())
     marker = repos["tmp"] / "hook-ran"
     hooks = repos["trusted"] / ".git" / "hooks"
     hooks.mkdir(exist_ok=True)

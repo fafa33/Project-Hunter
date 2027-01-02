@@ -175,3 +175,85 @@ def test_owned_lease_renews_without_changing_fence_or_lineage(tmp_path: Path) ->
     assert replace(updated, lease_expiry=original.lease_expiry) == original
     with pytest.raises(WorkspaceAuthorityMismatch, match="expired lease"):
         registry.renew_owned_lease(issue=575, owner="issuer-1", lease_token=token, now=now + timedelta(hours=2))
+
+
+def test_project_delegation_reuses_one_signature_only_for_verified_principal_and_scope(tmp_path: Path) -> None:
+    from hunter.automation.workspace_authority import WorkspaceGrant, vars_grant
+    from hunter.automation.workspace_provisioning import verify_initial_checkpoint
+    from hunter.automation.workspace_sqlite_backend import (
+        _PROJECT_CAPABILITIES,
+        _PROJECT_DELEGATION_DOMAIN,
+        _PROJECT_RESERVED,
+        recovery_payload,
+        verify_project_delegation,
+    )
+
+    now = datetime.now(UTC)
+    owner = Ed25519PrivateKey.generate()
+    anchor = WorkspaceGrant(
+        repository="fafa33/Project-Hunter",
+        issue=532,
+        task_scope_digest="a" * 64,
+        workspace=str(tmp_path.resolve()),
+        branch="issue-532-proof",
+        base_sha="b" * 40,
+        head_sha="b" * 40,
+        checkpoint="a" * 64,
+        lease_owner="stable-principal",
+        lease_token_digest="c" * 64,
+        lease_expiry=(now - timedelta(days=1)).isoformat(),
+        fencing=2,
+        next_action="recover",
+    )
+    body = {
+        "repository": anchor.repository,
+        "issue": anchor.issue,
+        "base_sha": anchor.base_sha,
+        "head_sha": anchor.head_sha,
+        "task_scope_sha256": anchor.task_scope_digest,
+        "writer_principal": anchor.lease_owner,
+        "durable_delegation": {
+            "domain": _PROJECT_DELEGATION_DOMAIN,
+            "repository": anchor.repository,
+            "principal": anchor.lease_owner,
+            "capabilities": sorted(_PROJECT_CAPABILITIES),
+            "reserved_actions": sorted(_PROJECT_RESERVED),
+        },
+    }
+    from dataclasses import replace
+
+    raw = json.dumps(body, sort_keys=True).encode()
+    anchor = replace(anchor, checkpoint=hashlib.sha256(raw).hexdigest())
+    proof = json.dumps(
+        {
+            "grant": vars_grant(anchor),
+            "signature": base64.b64encode(owner.sign(recovery_payload(anchor))).decode(),
+            "checkpoint": base64.b64encode(raw).decode(),
+        },
+        sort_keys=True,
+    )
+    mandate = verify_project_delegation(proof.encode(), owner.public_key())
+    assert mandate.anchor == anchor
+    reference = "project-delegation:" + mandate.digest
+    for issue in (575, 587):
+        auth = "hunter-issue-agent-authorization-v1:" + hashlib.sha256(str(issue).encode()).hexdigest()
+        base = "e" * 40
+        scope = {"task_id": auth, "base_sha": base, "branch_pattern": f"issue-{issue}-*", "allowed_paths": ["safe.py"]}
+        args = dict(
+            repository=anchor.repository,
+            issue=issue,
+            base_sha=base,
+            checkpoint=reference,
+            authorization_id=auth,
+            task_scope=scope,
+            owner_key=owner.public_key(),
+            now=now,
+        )
+        # The verified standing mandate is not a task's concrete checkpoint.
+        # Native issue/branch/scope binding requires independent evidence.
+        with pytest.raises(WorkspaceAuthorityMismatch):
+            verify_initial_checkpoint(proof, **args)
+        with pytest.raises(WorkspaceAuthorityMismatch):
+            verify_initial_checkpoint(proof, **{**args, "repository": "other/repository"})
+        with pytest.raises(WorkspaceAuthorityMismatch):
+            verify_initial_checkpoint(proof, **{**args, "task_scope": {**scope, "task_id": "untethered"}})

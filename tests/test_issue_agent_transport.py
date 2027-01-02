@@ -33,6 +33,8 @@ def binding(payload: bytes = PAYLOAD, kind: str = "result", **overrides: object)
         "plaintext_sha256": digest,
         "recipient_key_id": transport.recipient_key_id(RECIPIENT.public_key()),
     }
+    if kind == "checkpoint":
+        fields.update(stage_index=1, stage_nonce="1" * 64, stage_run_id=101, stage_attestation_sha256="2" * 64)
     fields.update(overrides)
     return TransportBinding(**fields)  # type: ignore[arg-type]
 
@@ -187,3 +189,12 @@ def test_oversized_payloads_are_refused() -> None:
 
 def test_the_header_is_readable_without_a_key_for_binding_checks() -> None:
     assert transport.header(sealed()) == binding()
+
+
+def test_532_checkpoint_transport_cannot_be_substituted_for_handoff_or_final_result() -> None:
+    raw = b'{"stage":1,"result":"partial"}'
+    envelope = sealed(raw, "checkpoint")
+    assert transport.open_sealed(envelope, recipient=RECIPIENT, expected=binding(raw, "checkpoint")) == raw
+    for kind in ("handoff", "result"):
+        with pytest.raises(TransportIntegrityError):
+            transport.open_sealed(envelope, recipient=RECIPIENT, expected=binding(raw, kind))
